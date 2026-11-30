@@ -1,0 +1,14 @@
+# Where data and outputs live. Relative paths are relative to the repo root; any key can be
+# overridden by an environment variable of the same name.
+
+# NRT chips and labels: <NRT_DATA>/hls/*.tif and <NRT_DATA>/labels/*.tif
+NRT_DATA=data/NRT
+# Prithvi-EO V2 pretrained weights (Prithvi_EO_V2_{tiny_TL,100M_TL,300M}.pt)
+PRITHVI_WEIGHTS=data/prithvi_checkpoints
+# Cached sample lists and normalization statistics
+CACHE_DIR=data/cache
+# Final model weights, resume states and WSD stable-phase snapshots
+CHECKPOINT_DIR=data/checkpoints
+SNAPSHOT_DIR=data/wsd_snapshots
+# Run records (config, per-epoch metrics, logs, per-tile counts) and result tables
+ARTIFACTS_DIR=artifacts

@@ -1,0 +1,74 @@
+# Short-window forest-loss delineation benchmark
+
+Do pretrained Earth-observation foundation models (Prithvi-EO V2, 100M and 300M) beat task-specific
+spatio-temporal CNNs (U-TAE, 3D U-Net, 2D U-Net) at mapping recent forest loss from 4-date HLS stacks,
+when tested on geographically unseen regions?
+
+Results are versioned in [`results/`](results/README.md); the current report is
+[`results/v1_2026-11-30/summary.md`](results/v1_2026-11-30/summary.md). The code below follows that
+report section by section, and reproduces its tables.
+
+## Layout
+
+| Summary section | What | Code |
+|---|---|---|
+| 1. Problem & dataset | 4-date HLS chips (before / during / during / after a 30-day alert window), 6 bands, binary loss labels; components < 10 px ignored; per-band normalization with training statistics | [`forestloss/data.py`](forestloss/data.py) |
+| 2. Spatial split | `spatial_gap3_v2`: whole spatial clusters assigned, validation/test ≥ 27 km from training, balanced over 6 k-means regions, no tile dropped | [`split/`](split/): `build_tile_table.py` → `tiles.csv` → `make_split.py` → `nrt_spatial_gap3_v2.json` |
+| 3. Models | Prithvi-300M / 100M / tiny, U-TAE, 3D U-Net, 2D U-Net, TSViT, local temporal CNNs, bi-temporal change detectors | [`forestloss/models/`](forestloss/models/__init__.py) (registry) |
+| 3. Protocol | CE + 2× Dice, AdamW, grad clip 1.0, batch 16, 1 warmup epoch, LR grid {3e-3, 1e-3, 3e-4, 1e-4}, budgets {10, 25, 50, 100} via warmup-stable-decay, Prithvi backbone at LR/30, fp32 for BatchNorm models | [`forestloss/protocol.py`](forestloss/protocol.py) (all constants), [`forestloss/optim.py`](forestloss/optim.py), [`forestloss/metrics.py`](forestloss/metrics.py), [`train.py`](train.py) |
+| 3. Sweep | stage 1: all (lr, budget), seed 0; stage 2: top-3 finalists, seeds 1–2; WSD branch jobs from main-run snapshots | [`sweep/launch.py`](sweep/launch.py) |
+| 3. Selection | best 3-seed validation mean among the stage-1 finalists | [`select_runs.py`](select_runs.py), [`forestloss/selection.py`](forestloss/selection.py) |
+| 4. Results | selected setting evaluated once on test; pooled and region-averaged Dice; paired cluster bootstrap | [`evaluate.py`](evaluate.py) (GPU), [`report.py`](report.py) |
+
+## Setup
+
+```bash
+conda env create -f environment.yml && conda activate forestloss
+```
+
+Data locations are in [`paths.txt`](paths.txt) (relative to the repo root; environment variables of the
+same names override them). By default:
+
+```
+data/NRT/hls/*.tif, data/NRT/labels/*.tif   chips and labels
+data/prithvi_checkpoints/                   Prithvi_EO_V2_{tiny_TL,100M_TL,300M}.pt
+data/cache, data/checkpoints, data/wsd_snapshots, artifacts/   created by the code
+```
+
+`data/` and `artifacts/` are not tracked.
+
+## Reproducing the results
+
+```bash
+python split/make_split.py                  # optional: regenerates split/nrt_spatial_gap3_v2.json exactly
+
+python sweep/launch.py --stage 1            # every model x lr, seed 0, budgets 10/25/50/100
+python select_runs.py                       # after stage 1: finalists per model
+python sweep/launch.py --stage 2            # finalists, seeds 1 and 2
+python select_runs.py                       # selected setting per model -> selection.csv
+qsub ... sweep/job.sh evaluate.py           # test, once, for the selected settings (GPU)
+python report.py                            # report_{summary,regions,gaps}.csv
+```
+
+Tables go to `artifacts/tables/<split>/datapct-<p>/`. `--models` restricts any step to some models,
+`--dry_run` shows what the launcher would submit. The launcher skips finished runs and queued jobs, so it
+is safe to re-run. Jobs run `sweep/job.sh`, which activates `$CONDA_ENV` (default `forestloss`).
+
+A single run, without the cluster:
+
+```bash
+python train.py --model utae --lr 1e-3 --epochs 10 --seed 0
+```
+
+Each run writes `artifacts/runs/<split>/datapct-<p>/<model>/lr-<lr>_ep-<epochs>_seed-<seed>/`
+(`run.json` with the configuration and final validation metrics, `metrics.csv` per epoch, `train.log`)
+and its weights to `data/checkpoints/` under the same path.
+
+## Checks
+
+```bash
+python tests/check_core.py
+```
+
+Fast CPU checks: label handling, micro Dice, loss masking, the WSD schedule, resume from a saved state,
+the selection rule, split separation, job submission, and that every model builds and runs.

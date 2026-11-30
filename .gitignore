@@ -1,0 +1,11 @@
+# Data and outputs (locations in paths.txt)
+data/
+artifacts/
+wandb/
+
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.DS_Store
+*.swp
+*~

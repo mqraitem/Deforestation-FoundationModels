@@ -1,0 +1,25 @@
+# conda env create -f environment.yml && conda activate forestloss
+# Tested with torch 2.5.1 + CUDA 12.4 (kernels up to sm_90; Blackwell GPUs are not supported by this build).
+name: forestloss
+channels:
+  - pytorch
+  - nvidia
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pip
+  - pytorch=2.5.1
+  - torchvision
+  - pytorch-cuda=12.4   # CPU only: remove this line and add `cpuonly`
+  - numpy=1.26
+  - pandas
+  - scipy
+  - scikit-learn
+  - rasterio
+  - pyyaml
+  - tqdm
+  - matplotlib
+  - pip:
+      - einops
+      - timm
+      - wandb            # optional: train.py --wandb_project

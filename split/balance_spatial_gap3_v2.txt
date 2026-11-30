@@ -1,0 +1,45 @@
+spatial_gap3_v2: 1070 clusters, 4 giant clusters (> 150 tiles) kept in training, 6 k-means regions; best of 1000 + 150000 local-search steps: imbalance 0.229 (median random candidate 3.916)
+min eval-to-train distance 4 cells; median 54 km; tiles dropped: 0
+
+            tiles  clusters  loss px frac %  conf4 share
+split                                                   
+training     4682       752           6.238        0.668
+validation    586       157           6.224        0.668
+testing       603       161           6.314        0.668
+
+share of tiles by region
+split                    training  validation  testing
+region 0 (-9.3, -57.7)      0.245       0.254    0.252
+region 1 (-8.9, -71.1)      0.123       0.123    0.123
+region 2 (4.4, -61.7)       0.107       0.108    0.108
+region 3 (-4.5, -51.5)      0.166       0.154    0.156
+region 4 (3.1, -73.5)       0.101       0.101    0.101
+region 5 (-15.0, -62.3)     0.257       0.261    0.260
+
+share of loss pixels by region
+split                    training  validation  testing
+region 0 (-9.3, -57.7)      0.213       0.211    0.206
+region 1 (-8.9, -71.1)      0.037       0.037    0.037
+region 2 (4.4, -61.7)       0.080       0.080    0.080
+region 3 (-4.5, -51.5)      0.124       0.129    0.123
+region 4 (3.1, -73.5)       0.026       0.026    0.026
+region 5 (-15.0, -62.3)     0.519       0.517    0.527
+
+share of tiles by cluster size
+split         training  validation  testing
+cluster_size                               
+single tile      0.088       0.169    0.169
+2-5              0.141       0.160    0.161
+6-20             0.143       0.246    0.245
+21-150           0.371       0.425    0.425
+>150 (giant)     0.257       0.000    0.000
+
+share of loss pixels by cluster size
+split         training  validation  testing
+cluster_size                               
+single tile      0.019       0.114    0.082
+2-5              0.064       0.134    0.104
+6-20             0.092       0.295    0.278
+21-150           0.346       0.457    0.537
+>150 (giant)     0.479       0.000    0.000
+
