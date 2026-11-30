@@ -59,7 +59,7 @@ def sge_command(python_args, log, name, *, time, gpu_mem=None, gpu_c=None, hold=
 
 def slurm_command(python_args, log, name, *, time, hold=None, cpus=8, mem="64G"):
     cmd = ["sbatch", "--parsable", "--partition", os.environ.get("SLURM_PARTITION", "rtx-batch,b200-batch"),
-           "--job-name", job_name(name), "--cpus-per-task", str(cpus), "--mem", mem, "--time", time,
+           "--job-name", job_name(name), "--chdir", REPO_ROOT, "--cpus-per-task", str(cpus), "--mem", mem, "--time", time,
            "--gpus", "1", "--output", log, "--open-mode", "append"]  # a requeued job appends to its log
     for flag, var in (("--account", "SLURM_ACCOUNT"), ("--qos", "SLURM_QOS")):
         if os.environ.get(var):

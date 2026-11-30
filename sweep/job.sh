@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Cluster job wrapper: run `python <args>` from the repo root inside the conda environment.
+# Cluster job wrapper: run `python <args>` inside the conda environment. The job starts in the repo root
+# (sweep/cluster.py submits with qsub -wd / sbatch --chdir).
 #   qsub ... sweep/job.sh train.py --model utae --lr 1e-3 --epochs 10 --seed 0
 # CONDA_ENV (default mining-lcc) and CONDA_SH (path to etc/profile.d/conda.sh) can be overridden.
 set -euo pipefail
-cd "${SGE_O_WORKDIR:-${SLURM_SUBMIT_DIR:-$(pwd)}}"
 
 CONDA_SH="${CONDA_SH:-}"
 if [[ -z "${CONDA_SH}" ]]; then
