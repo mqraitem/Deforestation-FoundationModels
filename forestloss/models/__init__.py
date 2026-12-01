@@ -66,8 +66,10 @@ MODELS = {
     # Pretrained Earth-observation foundation models
     "prithvi_300m": dict(display="Prithvi-300M", prithvi="300m", pretrained=True, batchnorm=False, build=_prithvi),
     "prithvi_100m": dict(display="Prithvi-100M", prithvi="100m", pretrained=True, batchnorm=False, build=_prithvi),
-    # Pretraining control: the Prithvi-300M architecture, randomly initialized
+    # Pretraining controls: the Prithvi architectures, randomly initialized
     "prithvi_300m_scratch": dict(display="Prithvi-300M (scratch)", prithvi="300m", pretrained=False,
+                                 batchnorm=False, build=_prithvi),
+    "prithvi_100m_scratch": dict(display="Prithvi-100M (scratch)", prithvi="100m", pretrained=False,
                                  batchnorm=False, build=_prithvi),
     # Spatio-temporal Transformer trained from scratch
     "tsvit": dict(display="TSViT", prithvi=None, pretrained=False, batchnorm=False, build=_tsvit),
