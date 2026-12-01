@@ -2,7 +2,7 @@
 # Cluster job wrapper: run `python <args>` inside the conda environment. The job starts in the repo root
 # (sweep/cluster.py submits with qsub -wd / sbatch --chdir).
 #   qsub ... sweep/job.sh train.py --model utae --lr 1e-3 --epochs 10 --seed 0
-# CONDA_ENV (default mining-lcc) and CONDA_SH (path to etc/profile.d/conda.sh) can be overridden.
+# CONDA_ENV (default forestloss, the environment.yml name) and CONDA_SH (path to etc/profile.d/conda.sh) can be overridden.
 set -euo pipefail
 
 CONDA_SH="${CONDA_SH:-}"
@@ -18,7 +18,7 @@ fi
 [[ -n "${CONDA_SH}" ]] || { echo "Could not find conda.sh; set CONDA_SH." >&2; exit 1; }
 source "${CONDA_SH}"
 set +u
-conda activate "${CONDA_ENV:-mining-lcc}"
+conda activate "${CONDA_ENV:-forestloss}"
 set -u
 export LD_LIBRARY_PATH="${CONDA_PREFIX}/lib:${LD_LIBRARY_PATH:-}"
 export PYTHONUNBUFFERED=1

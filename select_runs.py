@@ -45,8 +45,11 @@ def main():
                          "seeds": " ".join(map(str, sorted(seeds))), "mean": statistics.fmean(vals), "sd": sd,
                          "finalist": cfg in fin, "selected": cfg == choice})
         if choice is None:
-            pending = [f"lr {r['lr']:g} @ {r['epochs']} (seeds {r['seeds']})" for r in rows if not r["complete"]]
-            print(f"   no selection yet: stage 2 incomplete for {', '.join(pending) or 'all finalists'}")
+            if not selection.stage1_complete(configs):
+                print("   no selection yet: stage 1 incomplete")
+            else:
+                pending = [f"lr {r['lr']:g} @ {r['epochs']} (seeds {r['seeds']})" for r in rows if not r["complete"]]
+                print(f"   no selection yet: stage 2 incomplete for {', '.join(pending)}")
             continue
         best = next(r for r in rows if (r["lr"], r["epochs"]) == choice)
         print(f"   selected: lr {choice[0]:g} @ {choice[1]} epochs, validation Dice {best['mean']:.4f} ± {best['sd']:.4f}"
@@ -58,16 +61,16 @@ def main():
 
     out = paths.tables_dir(args.split, args.data_percentage)
     os.makedirs(out, exist_ok=True)
-    if grid:
-        pd.DataFrame(grid).to_csv(os.path.join(out, "grid.csv"), index=False)
-    if selected:
-        path = os.path.join(out, "selection.csv")
-        new = pd.DataFrame(selected)
-        if os.path.exists(path):  # keep other models' selections
-            old = pd.read_csv(path)
-            new = pd.concat([old[~old.model.isin(new.model)], new])
-        new.to_csv(path, index=False)
-        print(f"\nwrote {path}")
+    for name, rows in (("grid.csv", grid), ("selection.csv", selected)):
+        if rows:
+            path = os.path.join(out, name)
+            new = pd.DataFrame(rows)
+            if os.path.exists(path):  # keep the rows of models not in this call
+                old = pd.read_csv(path, float_precision="round_trip")
+                new = pd.concat([old[~old.model.isin(new.model)], new])
+                new = new.sort_values("model", key=lambda m: m.map(list(MODELS).index), kind="stable")
+            new.to_csv(path, index=False)
+            print(f"wrote {path}")
 
 
 if __name__ == "__main__":

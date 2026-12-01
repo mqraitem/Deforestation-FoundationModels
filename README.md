@@ -14,7 +14,7 @@ report section by section, and reproduces its tables.
 |---|---|---|
 | 1. Problem & dataset | 4-date HLS chips (before / during / during / after a 30-day alert window), 6 bands, binary loss labels; components < 10 px ignored; per-band normalization with training statistics | [`forestloss/data.py`](forestloss/data.py) |
 | 2. Spatial split | `spatial_gap3_v2`: whole spatial clusters assigned, validation/test ≥ 27 km from training, balanced over 6 k-means regions, no tile dropped | [`split/`](split/): `build_tile_table.py` → `tiles.csv` → `make_split.py` → `nrt_spatial_gap3_v2.json` |
-| 3. Models | Prithvi-300M / 100M / tiny, U-TAE, 3D U-Net, 2D U-Net, TSViT, local temporal CNNs, bi-temporal change detectors | [`forestloss/models/`](forestloss/models/__init__.py) (registry) |
+| 3. Models | Prithvi-300M / 100M (pretrained), Prithvi-300M from scratch, TSViT, U-TAE, 3D U-Net, 2D U-Net | [`forestloss/models/`](forestloss/models/__init__.py) (registry) |
 | 3. Protocol | CE + 2× Dice, AdamW, grad clip 1.0, batch 16, 1 warmup epoch, LR grid {3e-3, 1e-3, 3e-4, 1e-4}, budgets {10, 25, 50, 100} via warmup-stable-decay, Prithvi backbone at LR/30, fp32 for BatchNorm models | [`forestloss/protocol.py`](forestloss/protocol.py) (all constants), [`forestloss/optim.py`](forestloss/optim.py), [`forestloss/metrics.py`](forestloss/metrics.py), [`train.py`](train.py) |
 | 3. Sweep | stage 1: all (lr, budget), seed 0; stage 2: top-3 finalists, seeds 1–2; WSD branch jobs from main-run snapshots | [`sweep/launch.py`](sweep/launch.py) |
 | 3. Selection | best 3-seed validation mean among the stage-1 finalists | [`select_runs.py`](select_runs.py), [`forestloss/selection.py`](forestloss/selection.py) |
@@ -31,7 +31,7 @@ same names override them). By default:
 
 ```
 data/NRT/hls/*.tif, data/NRT/labels/*.tif   chips and labels
-data/prithvi_checkpoints/                   Prithvi_EO_V2_{tiny_TL,100M_TL,300M}.pt
+data/prithvi_checkpoints/                   Prithvi_EO_V2_{100M_TL,300M}.pt
 data/cache, data/checkpoints, data/wsd_snapshots, artifacts/   created by the code
 ```
 
@@ -52,7 +52,8 @@ python report.py                            # report_{summary,regions,gaps}.csv
 
 Tables go to `artifacts/tables/<split>/datapct-<p>/`. `--models` restricts any step to some models,
 `--dry_run` shows what the launcher would submit. The launcher skips finished runs and queued jobs, so it
-is safe to re-run. Jobs run `sweep/job.sh`, which activates `$CONDA_ENV` (default `forestloss`).
+is safe to re-run. Jobs run `sweep/job.sh`, which activates `$CONDA_ENV` (default `forestloss`, the `environment.yml` name;
+export `CONDA_ENV=<name>` before launching to use another environment).
 
 A single run, without the cluster:
 

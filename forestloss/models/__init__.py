@@ -1,8 +1,9 @@
 """Model registry: every model in the benchmark, by name.
 
-Each entry: display name, which dates it sees ("full" = before/during/during/after, "endpoints" =
-before/after), whether it has a pretrained Prithvi backbone (size), whether it uses BatchNorm (BatchNorm
-models train in fp32, see forestloss/protocol.py), and how to build it.
+Each entry: display name; the Prithvi architecture size, if any; whether that backbone starts from the
+pretrained Prithvi weights (only then is it trained at a reduced LR, forestloss/optim.py); whether the
+model uses BatchNorm (BatchNorm models train in fp32, see forestloss/protocol.py); and how to build it.
+Every model sees all 4 dates (before / during / during / after).
 """
 import copy
 import os
@@ -13,11 +14,10 @@ from forestloss import paths
 
 N_CLASSES = 2
 IN_CHANNELS = 6
-TIMESTEPS = {"full": 4, "endpoints": 2}
+NUM_FRAMES = 4
 PRITHVI_WEIGHT_FILES = {
-    # IBM-NASA released only the time/location (TL) checkpoints for tiny and 100M; their TL-only keys
-    # are ignored (coords_encoding = []), so all three behave as plain backbones.
-    "tiny": "Prithvi_EO_V2_tiny_TL.pt",
+    # IBM-NASA released only the time/location (TL) checkpoint for 100M; its TL-only keys are ignored
+    # (coords_encoding = []), so it behaves as a plain backbone.
     "100m": "Prithvi_EO_V2_100M_TL.pt",
     "300m": "Prithvi_EO_V2_300M.pt",
 }
@@ -47,22 +47,6 @@ def _tsvit(spec, num_frames, pretrained):
                  dim_head=32, dropout=0.0, emb_dropout=0.0)
 
 
-def _local_unet(spec, num_frames, pretrained):
-    from forestloss.models.local_cnn import LocalUNetSeg
-    return LocalUNetSeg(in_channels=IN_CHANNELS, n_classes=N_CLASSES, base_ch=32, feature_ch=128)
-
-
-def _liteta_noprithvi(spec, num_frames, pretrained):
-    from forestloss.models.local_cnn import LiteTANoPrithviSeg
-    return LiteTANoPrithviSeg(in_channels=IN_CHANNELS, n_classes=N_CLASSES, num_frames=num_frames,
-                              base_ch=32, feature_ch=128)
-
-
-def _endpoint_cd(spec, num_frames, pretrained):
-    from forestloss.models.change_detection import EndpointChangeDetector
-    return EndpointChangeDetector(variant=spec["cd_variant"], in_channels=IN_CHANNELS, n_classes=N_CLASSES)
-
-
 def prithvi_config(size, num_frames=4):
     with open(os.path.join(paths.CONFIG_DIR, f"prithvi_{size}.yaml")) as f:
         cfg = copy.deepcopy(yaml.safe_load(f))
@@ -73,29 +57,24 @@ def prithvi_config(size, num_frames=4):
 def _prithvi(spec, num_frames, pretrained):
     from forestloss.models.prithvi import PrithviTemporalSeg
     size = spec["prithvi"]
-    weights = os.path.join(paths.PRITHVI_WEIGHTS, PRITHVI_WEIGHT_FILES[size]) if pretrained else None
+    load = pretrained and spec["pretrained"]
+    weights = os.path.join(paths.PRITHVI_WEIGHTS, PRITHVI_WEIGHT_FILES[size]) if load else None
     return PrithviTemporalSeg(prithvi_config(size, num_frames), prithvi_ckpt_path=weights, n_classes=N_CLASSES)
 
 
 MODELS = {
-    # Reported in results/v1_2026-11-30
-    "prithvi_300m": dict(display="Prithvi-300M", dates="full", prithvi="300m", batchnorm=False, build=_prithvi),
-    "prithvi_100m": dict(display="Prithvi-100M", dates="full", prithvi="100m", batchnorm=False, build=_prithvi),
-    "utae": dict(display="U-TAE", dates="full", prithvi=None, batchnorm=True, build=_utae),
-    "unet3d": dict(display="3D U-Net", dates="full", prithvi=None, batchnorm=True, build=_unet3d),
-    "unet2d": dict(display="2D U-Net", dates="full", prithvi=None, batchnorm=True, build=_unet2d),
-    # Planned (results/v1_2026-11-30/summary.md, section 6)
-    "prithvi_tiny": dict(display="Prithvi-tiny", dates="full", prithvi="tiny", batchnorm=False, build=_prithvi),
-    "tsvit": dict(display="TSViT", dates="full", prithvi=None, batchnorm=False, build=_tsvit),
-    "local_unet": dict(display="Lite Temporal U-Net", dates="full", prithvi=None, batchnorm=True, build=_local_unet),
-    "liteta_noprithvi": dict(display="LiteTA (no Prithvi)", dates="full", prithvi=None, batchnorm=True,
-                             build=_liteta_noprithvi),
-    "fc_siam_diff": dict(display="FC-Siam-diff", dates="endpoints", prithvi=None, batchnorm=True,
-                         build=_endpoint_cd, cd_variant="fc_siam_diff"),
-    "tinycd": dict(display="TinyCD", dates="endpoints", prithvi=None, batchnorm=True,
-                   build=_endpoint_cd, cd_variant="tinycd"),
-    "bit": dict(display="BIT", dates="endpoints", prithvi=None, batchnorm=True,
-                build=_endpoint_cd, cd_variant="bit"),
+    # Pretrained Earth-observation foundation models
+    "prithvi_300m": dict(display="Prithvi-300M", prithvi="300m", pretrained=True, batchnorm=False, build=_prithvi),
+    "prithvi_100m": dict(display="Prithvi-100M", prithvi="100m", pretrained=True, batchnorm=False, build=_prithvi),
+    # Pretraining control: the Prithvi-300M architecture, randomly initialized
+    "prithvi_300m_scratch": dict(display="Prithvi-300M (scratch)", prithvi="300m", pretrained=False,
+                                 batchnorm=False, build=_prithvi),
+    # Spatio-temporal Transformer trained from scratch
+    "tsvit": dict(display="TSViT", prithvi=None, pretrained=False, batchnorm=False, build=_tsvit),
+    # Spatio-temporal CNNs
+    "utae": dict(display="U-TAE", prithvi=None, pretrained=False, batchnorm=True, build=_utae),
+    "unet3d": dict(display="3D U-Net", prithvi=None, pretrained=False, batchnorm=True, build=_unet3d),
+    "unet2d": dict(display="2D U-Net", prithvi=None, pretrained=False, batchnorm=True, build=_unet2d),
 }
 
 
@@ -109,4 +88,4 @@ def forward(model, inputs, batch):
 def build_model(name, pretrained=True):
     """Build model `name`. pretrained=False skips loading Prithvi weights (e.g. before loading a checkpoint)."""
     spec = MODELS[name]
-    return spec["build"](spec, TIMESTEPS[spec["dates"]], pretrained)
+    return spec["build"](spec, NUM_FRAMES, pretrained)

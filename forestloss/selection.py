@@ -37,7 +37,7 @@ def stage1_complete(configs):
 
 
 def select(configs):
-    """(selected (lr, epochs) or None if stage 2 is incomplete, rows for every finalist)."""
+    """(selected (lr, epochs) or None if stage 1 or 2 is incomplete, rows for every finalist)."""
     rows = []
     for cfg in finalists(configs):
         seeds = configs[cfg]
@@ -47,7 +47,7 @@ def select(configs):
                      "values": values, "complete": complete, "mean": statistics.fmean(values),
                      "sd": statistics.stdev(values) if len(values) > 1 else 0.0,
                      "run_dirs": [seeds[s][1]["run_dir"] for s in ALL_SEEDS if s in seeds]})
-    if not rows or not all(r["complete"] for r in rows):
+    if not stage1_complete(configs) or not all(r["complete"] for r in rows):
         return None, rows
     best = max(rows, key=lambda r: (r["mean"], -r["sd"]))
     return (best["lr"], best["epochs"]), rows

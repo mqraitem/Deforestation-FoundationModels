@@ -36,7 +36,6 @@ def main():
     if args.models:
         sel = sel[sel.model.isin(args.models)]
     for row in sel.itertuples():
-        spec = MODELS[row.model]
         for run_dir in row.run_dirs.split():
             run_dir = os.path.join(paths.REPO_ROOT, run_dir)
             record = runs.read_record(run_dir)
@@ -50,7 +49,7 @@ def main():
                     continue
                 if model is None:
                     model = load_weights(build_model(row.model, pretrained=False), ckpt).to(args.device)
-                dataset = ForestLossDataset(split, args.split, spec["dates"], args.data_percentage, P.MIN_CC_SIZE)
+                dataset = ForestLossDataset(split, args.split, args.data_percentage, P.MIN_CC_SIZE)
                 metrics, per_tile = evaluate(DataLoader(dataset, batch_size=P.BATCH_SIZE, num_workers=4),
                                              model, args.device)
                 runs.write_tile_counts(out, per_tile)

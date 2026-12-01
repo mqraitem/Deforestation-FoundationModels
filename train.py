@@ -80,7 +80,7 @@ def parse_args():
 def main():
     args = parse_args()
     spec = MODELS[args.model]
-    amp = P.use_amp(spec)
+    amp = P.use_amp(spec) and args.device.startswith("cuda")  # fp16 mixed precision needs a GPU
     key = (args.split, args.data_percentage, args.model, args.lr, args.epochs, args.seed)
     record_dir, ckpt_dir = runs.run_dir(*key), runs.checkpoint_dir(*key)
     if runs.is_finished(record_dir):
@@ -99,15 +99,14 @@ def main():
     record = {
         "model": args.model, "display_name": spec["display"], "split_scheme": args.split,
         "data_percentage": args.data_percentage, "lr": args.lr, "epochs": args.epochs, "seed": args.seed,
-        "dates": spec["dates"], "amp": amp, "init_from": args.init_from,
+        "pretrained": spec["pretrained"], "amp": amp, "init_from": args.init_from,
         "protocol": {k: getattr(P, k) for k in dir(P) if k.isupper()},
         "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "job_id": os.environ.get("JOB_ID") or os.environ.get("SLURM_JOB_ID"), "status": "running",
     }
     runs.write_json(os.path.join(record_dir, "run.json"), record)
 
-    data_kw = dict(split_scheme=args.split, dates=spec["dates"], data_percentage=args.data_percentage,
-                   min_cc_size=P.MIN_CC_SIZE)
+    data_kw = dict(split_scheme=args.split, data_percentage=args.data_percentage, min_cc_size=P.MIN_CC_SIZE)
     train_loader = _loader(ForestLossDataset("training", d4_aug=P.D4_AUG, **data_kw), True, args.num_workers)
     val_loader = _loader(ForestLossDataset("validation", **data_kw), False, args.eval_num_workers)
 
@@ -115,7 +114,7 @@ def main():
     model = build_model(args.model, pretrained=True).to(device)
     print(f"{spec['display']}: {sum(p.numel() for p in model.parameters()):,} parameters, "
           f"{'fp16 mixed precision' if amp else 'fp32'}")
-    optimizer = make_optimizer(model, args.lr, prithvi=spec["prithvi"] is not None)
+    optimizer = make_optimizer(model, args.lr, pretrained_backbone=spec["pretrained"])
     scaler = GradScaler(enabled=amp)
 
     resume = os.path.join(ckpt_dir, "resume_state.pth")

@@ -101,7 +101,7 @@ class PrithviBackbone(nn.Module):
             elif k in own and checkpoint[k].shape != own[k].shape:
                 print(f"Warning: size mismatch for layer {k}, deleting: {checkpoint[k].shape} != {own[k].shape}")
                 del checkpoint[k]
-        # strict=False: pos_embed is recomputed as sin-cos, and the 100M/tiny checkpoints carry
+        # strict=False: pos_embed is recomputed as sin-cos, and the 100M checkpoint carries
         # time/location-encoder keys this model does not use. Anything else missing is an error.
         result = self.model.load_state_dict(checkpoint, strict=False)
         missing = [k for k in result.missing_keys if "pos_embed" not in k]

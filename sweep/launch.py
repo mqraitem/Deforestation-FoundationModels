@@ -27,21 +27,16 @@ from forestloss.paths import REPO_ROOT  # noqa: E402
 from sweep import cluster  # noqa: E402
 
 # Cluster resources per model (main run): GPU memory and wall time. Measured on BU SCC at batch 16:
-# Prithvi-300M 40 GiB, Prithvi-100M 24, U-TAE 10 (fp16), TSViT 1.4, BIT 1.0; fp32 CNNs need more.
+# Prithvi-300M 40 GiB, Prithvi-100M 24, U-TAE 10 (fp16), TSViT 1.4; fp32 CNNs need more.
 # Prithvi asks for compute capability >= 8.9 (L40S / L40 / RTX 6000 Ada): ~3x faster than RTX 8000.
 RESOURCES = {
     "prithvi_300m": ("48G", "48:00:00", "8.9"),
+    "prithvi_300m_scratch": ("48G", "48:00:00", "8.9"),
     "prithvi_100m": ("32G", "36:00:00", "8.9"),
-    "prithvi_tiny": (None, "24:00:00", "8.9"),
     "utae": ("32G", "36:00:00", None),
     "unet3d": ("48G", "36:00:00", None),
     "unet2d": ("48G", "36:00:00", None),
     "tsvit": (None, "24:00:00", None),
-    "local_unet": ("40G", "24:00:00", None),
-    "liteta_noprithvi": ("40G", "24:00:00", None),
-    "fc_siam_diff": (None, "24:00:00", None),
-    "tinycd": (None, "24:00:00", None),
-    "bit": (None, "24:00:00", None),
 }
 BRANCH_TIME = "24:00:00"
 

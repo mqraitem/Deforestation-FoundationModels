@@ -4,10 +4,11 @@ import torch
 from forestloss import protocol as P
 
 
-def make_optimizer(model, lr, prithvi):
-    """AdamW. Prithvi: the pretrained backbone (parameters under "backbone.") at lr * BACKBONE_LR_RATIO,
-    everything else at lr. Other models: one group at lr. Each group keeps its peak LR in "target_lr"."""
-    if not prithvi:
+def make_optimizer(model, lr, pretrained_backbone):
+    """AdamW. Pretrained Prithvi: the backbone (parameters under "backbone.") at lr * BACKBONE_LR_RATIO,
+    everything else at lr. Other models (including Prithvi from scratch): one group at lr. Each group keeps
+    its peak LR in "target_lr"."""
+    if not pretrained_backbone:
         groups = [{"params": list(model.parameters()), "target_lr": lr, "name": "all"}]
     else:
         backbone = [p for n, p in model.named_parameters() if n.startswith("backbone.")]

@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from forestloss import protocol as P  # noqa: E402
 from forestloss import data, metrics, optim, selection  # noqa: E402
 from forestloss.checkpoint import load_state, save_state  # noqa: E402
-from forestloss.models import MODELS, TIMESTEPS, build_model, forward  # noqa: E402
+from forestloss.models import MODELS, NUM_FRAMES, build_model, forward  # noqa: E402
 
 
 def check_fmask_bits():
@@ -63,10 +63,10 @@ def check_wsd_schedule():
 
 def check_prithvi_lr_groups():
     model = torch.nn.ModuleDict({"backbone": torch.nn.Linear(2, 2), "head": torch.nn.Linear(2, 2)})
-    opt = optim.make_optimizer(model, 1e-3, prithvi=True)
+    opt = optim.make_optimizer(model, 1e-3, pretrained_backbone=True)
     lrs = {g["name"]: g["target_lr"] for g in opt.param_groups}
     assert lrs == {"backbone": 1e-3 / 30, "head_fusion": 1e-3}
-    assert len(optim.make_optimizer(model, 1e-3, prithvi=False).param_groups) == 1
+    assert len(optim.make_optimizer(model, 1e-3, pretrained_backbone=False).param_groups) == 1
 
 
 def check_state_round_trip():
@@ -74,7 +74,7 @@ def check_state_round_trip():
     def make():
         torch.manual_seed(0)
         model = torch.nn.Sequential(torch.nn.Linear(4, 8), torch.nn.Dropout(0.5), torch.nn.Linear(8, 2))
-        return model, optim.make_optimizer(model, 1e-2, prithvi=False), torch.amp.GradScaler(enabled=False)
+        return model, optim.make_optimizer(model, 1e-2, pretrained_backbone=False), torch.amp.GradScaler(enabled=False)
 
     def step(model, opt, scaler):
         x = torch.randn(16, 4)  # draws from the global RNG, like shuffling and augmentation
@@ -100,14 +100,17 @@ def check_selection_rule():
     def cfgs(rows):
         return {cfg: {s: (v, {"run_dir": f"{cfg}-{s}"}) for s, v in seeds.items()} for cfg, seeds in rows.items()}
 
-    rows = {(1e-3, 10): {0: 0.60, 1: 0.55, 2: 0.55},
-            (1e-3, 25): {0: 0.59, 1: 0.58, 2: 0.58},
-            (3e-4, 25): {0: 0.58, 1: 0.57, 2: 0.57},
-            (3e-4, 50): {0: 0.50, 1: 0.70, 2: 0.70},   # best mean but not a finalist: not eligible
-            (1e-4, 10): {0: 0.40}}
+    rows = {(lr, ep): {0: 0.40} for lr in P.LEARNING_RATES for ep in P.EPOCH_BUDGETS}  # full stage 1
+    rows.update({(1e-3, 10): {0: 0.60, 1: 0.55, 2: 0.55},
+                 (1e-3, 25): {0: 0.59, 1: 0.58, 2: 0.58},
+                 (3e-4, 25): {0: 0.58, 1: 0.57, 2: 0.57},
+                 (3e-4, 50): {0: 0.50, 1: 0.70, 2: 0.70}})  # best mean but not a finalist: not eligible
     choice, finals = selection.select(cfgs(rows))
     assert [(r["lr"], r["epochs"]) for r in finals] == [(1e-3, 10), (1e-3, 25), (3e-4, 25)]
     assert choice == (1e-3, 25)
+    del rows[(1e-4, 100)]
+    assert selection.select(cfgs(rows))[0] is None          # stage 1 incomplete -> no selection
+    rows[(1e-4, 100)] = {0: 0.40}
     del rows[(3e-4, 25)][2]
     assert selection.select(cfgs(rows))[0] is None          # stage 2 incomplete -> no selection
 
@@ -138,13 +141,12 @@ def check_sge_command():
 
 
 def check_models_build_and_run():
-    for name, spec in MODELS.items():
+    for name in MODELS:
         torch.manual_seed(0)
         model = build_model(name, pretrained=False).eval()
-        t = TIMESTEPS[spec["dates"]]
-        batch = {"doys": torch.tensor([[100, 120, 130, 150][:t]])}
+        batch = {"doys": torch.tensor([[100, 120, 130, 150]])}
         with torch.no_grad():
-            out = forward(model, torch.randn(1, 6, t, 224, 224), batch)
+            out = forward(model, torch.randn(1, 6, NUM_FRAMES, 224, 224), batch)
         assert out.shape == (1, 2, 224, 224), (name, out.shape)
 
 

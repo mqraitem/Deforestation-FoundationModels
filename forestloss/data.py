@@ -30,7 +30,6 @@ TILE_SIZE = 224
 NODATA_VALUE = -32768
 IGNORE_INDEX = -1
 SPLITS = ("training", "validation", "testing")
-PHASES = {"full": ("before", "during", "during", "after"), "endpoints": ("before", "after")}
 
 _LABEL_RE = re.compile(r"^alert_label_(?P<tile>r\d{3}_c\d{3})_p(?P<period>\d+)_d(?P<d0>\d+)-(?P<d1>\d+)\.tif$")
 _HLS_RE = re.compile(
@@ -77,17 +76,17 @@ def discover_samples():
     return samples
 
 
-def _cache_dir(split_scheme, dates, data_percentage):
-    return os.path.join(paths.CACHE_DIR, f"{split_scheme}_{dates}_datapct-{data_percentage:g}")
+def _cache_dir(split_scheme, data_percentage):
+    return os.path.join(paths.CACHE_DIR, f"{split_scheme}_datapct-{data_percentage:g}")
 
 
-def get_samples(split, split_scheme, dates="full", data_percentage=1.0):
+def get_samples(split, split_scheme, data_percentage=1.0):
     """Samples of one split, in a fixed shuffled order (seed 42).
 
-    With data_percentage < 1, training and validation keep the first data_percentage of that order;
-    testing is always complete.
+    With data_percentage < 1, training keeps the first data_percentage of that order; validation and
+    testing are always complete, so selection and the report use the same tiles at every data size.
     """
-    cache = os.path.join(_cache_dir(split_scheme, dates, data_percentage), f"samples_{split}.pkl")
+    cache = os.path.join(_cache_dir(split_scheme, data_percentage), f"samples_{split}.pkl")
     if os.path.exists(cache):
         with open(cache, "rb") as f:
             return pickle.load(f)
@@ -99,15 +98,12 @@ def get_samples(split, split_scheme, dates="full", data_percentage=1.0):
         raise ValueError(f"{len(missing)} samples are not in split {split_scheme}, e.g. {missing[:3]}")
     out = {name: [] for name in SPLITS}
     for s in samples:  # sorted by sample_id
-        if dates == "endpoints":
-            s = dict(s, hls_paths=[s["hls_paths"][0], s["hls_paths"][-1]], doys=[s["doys"][0], s["doys"][-1]])
         out[assignment[s["sample_id"]]].append(s)
     rng = random.Random(42)
     for name in SPLITS:
         rng.shuffle(out[name])
     if data_percentage < 1.0:
-        for name in ("training", "validation"):
-            out[name] = out[name][:max(1, int(round(len(out[name]) * data_percentage)))]
+        out["training"] = out["training"][:max(1, int(round(len(out["training"]) * data_percentage)))]
     os.makedirs(os.path.dirname(cache), exist_ok=True)
     for name in SPLITS:
         with open(os.path.join(os.path.dirname(cache), f"samples_{name}.pkl"), "wb") as f:
@@ -161,14 +157,14 @@ def ignore_small_components(mask, min_cc_size):
 
 # ----------------------------------------------------------------------------- normalization
 
-def band_stats(split_scheme, dates="full", data_percentage=1.0):
+def band_stats(split_scheme, data_percentage=1.0):
     """Per-band mean and std over all valid pixels of all dates of the training split (cached)."""
-    cache = os.path.join(_cache_dir(split_scheme, dates, data_percentage), "band_stats.pkl")
+    cache = os.path.join(_cache_dir(split_scheme, data_percentage), "band_stats.pkl")
     if os.path.exists(cache):
         with open(cache, "rb") as f:
             return pickle.load(f)
     sums, sumsq, counts = np.zeros(6), np.zeros(6), np.zeros(6)
-    for sample in tqdm(get_samples("training", split_scheme, dates, data_percentage), desc="Band statistics"):
+    for sample in tqdm(get_samples("training", split_scheme, data_percentage), desc="Band statistics"):
         for path in sample["hls_paths"]:
             img = load_hls(path).astype(np.float64)
             valid = img != NODATA_VALUE
@@ -197,9 +193,9 @@ class ForestLossDataset(Dataset):
     """Returns {"image": (6, T, 224, 224) float32, "gt_mask": (224, 224) int64, "doys": (T,) int64 day of
     year of each date, "tile": tile id}."""
 
-    def __init__(self, split, split_scheme, dates="full", data_percentage=1.0, min_cc_size=10, d4_aug=False):
-        self.samples = get_samples(split, split_scheme, dates, data_percentage)
-        self.means, self.stds = band_stats(split_scheme, dates, data_percentage)
+    def __init__(self, split, split_scheme, data_percentage=1.0, min_cc_size=10, d4_aug=False):
+        self.samples = get_samples(split, split_scheme, data_percentage)
+        self.means, self.stds = band_stats(split_scheme, data_percentage)
         self.min_cc_size = min_cc_size
         # Random dihedral (D4) transform per sample: 0-3 quarter turns, then an optional horizontal
         # flip, applied identically to every date and the label. Training only.

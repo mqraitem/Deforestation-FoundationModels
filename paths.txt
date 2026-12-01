@@ -3,7 +3,7 @@
 
 # NRT chips and labels: <NRT_DATA>/hls/*.tif and <NRT_DATA>/labels/*.tif
 NRT_DATA=data/NRT
-# Prithvi-EO V2 pretrained weights (Prithvi_EO_V2_{tiny_TL,100M_TL,300M}.pt)
+# Prithvi-EO V2 pretrained weights (Prithvi_EO_V2_{100M_TL,300M}.pt)
 PRITHVI_WEIGHTS=data/prithvi_checkpoints
 # Cached sample lists and normalization statistics
 CACHE_DIR=data/cache
