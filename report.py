@@ -9,7 +9,8 @@ Pairwise gaps (A - B) of pooled and region-averaged Dice with a paired cluster b
 clusters (column `cluster`) are resampled with replacement, the same clusters for both models; 95%
 percentile CI and two-sided bootstrap p.
 
-Input: selection.csv (select_runs.py) and per-tile counts (evaluate.py). Output:
+Input: selection.csv (select_runs.py, spectral_baseline.py) and per-tile counts (evaluate.py,
+spectral_baseline.py). Output:
   artifacts/tables/<split>/datapct-<p>/report_{summary,regions,gaps}.csv
   python report.py [--models prithvi_300m utae]
 """
@@ -22,7 +23,7 @@ import pandas as pd
 
 from forestloss import protocol as P
 from forestloss import paths, runs
-from forestloss.models import MODELS
+from forestloss.selection import ORDER
 
 SPLITS = ("validation", "testing")
 
@@ -35,14 +36,14 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--split", default=P.SPLIT_SCHEME)
     p.add_argument("--data_percentage", type=float, default=1.0)
-    p.add_argument("--models", nargs="+", default=None, choices=list(MODELS))
+    p.add_argument("--models", nargs="+", default=None, choices=ORDER)
     p.add_argument("--n_boot", type=int, default=10000)
     p.add_argument("--seed", type=int, default=0)
     args = p.parse_args()
 
     out_dir = paths.tables_dir(args.split, args.data_percentage)
     sel = pd.read_csv(os.path.join(out_dir, "selection.csv")).set_index("model")
-    names = [m for m in MODELS if m in sel.index and (not args.models or m in args.models)]
+    names = [m for m in ORDER if m in sel.index and (not args.models or m in args.models)]
     models = {sel.loc[m, "display_name"]: [os.path.join(paths.REPO_ROOT, d) for d in sel.loc[m, "run_dirs"].split()]
               for m in names}
     info = pd.read_csv(os.path.join(paths.SPLIT_DIR, f"tiles_{args.split}.csv")).set_index("sample_id")
@@ -79,7 +80,7 @@ def main():
         for name, x in cc.items():
             pooled, reg_avg, per_reg = scores(x)
             summary.append({"split": split, "model": name, "tiles": len(tiles), "clusters": len(uc),
-                            "pooled": pooled[0], "pooled_seed_sd": dice(x.sum(1)).std(ddof=1),
+                            "pooled": pooled[0], "pooled_seed_sd": dice(x.sum(1)).std(ddof=1) if len(x) > 1 else np.nan,
                             "region_avg": reg_avg[0]})
             for r, v in zip(ur, per_reg[0]):
                 regional.append({"split": split, "model": name, "region": int(r), "dice": v,

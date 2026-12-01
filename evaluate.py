@@ -33,6 +33,7 @@ def main():
     args = p.parse_args()
 
     sel = pd.read_csv(os.path.join(paths.tables_dir(args.split, args.data_percentage), "selection.csv"))
+    sel = sel[sel.model.isin(MODELS)]  # trained models only (not the spectral baselines)
     if args.models:
         sel = sel[sel.model.isin(args.models)]
     for row in sel.itertuples():

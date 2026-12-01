@@ -6,12 +6,17 @@ with the best 3-seed mean (ties: lower seed SD) is the model's selected setting,
 Only finalists are eligible, even if another setting got extra seeds (e.g. a stage-2 main run).
 """
 import math
+import os
 import statistics
 
+import pandas as pd
+
 from forestloss import protocol as P
-from forestloss import runs
+from forestloss import runs, spectral
+from forestloss.models import MODELS
 
 ALL_SEEDS = tuple(P.STAGE1_SEEDS) + tuple(P.STAGE2_SEEDS)
+ORDER = list(MODELS) + list(spectral.METHODS)  # row order of the tables
 
 
 def collect(split_scheme, data_percentage):
@@ -51,3 +56,13 @@ def select(configs):
         return None, rows
     best = max(rows, key=lambda r: (r["mean"], -r["sd"]))
     return (best["lr"], best["epochs"]), rows
+
+
+def update_table(path, rows):
+    """Write rows (dicts with a "model" key) to the CSV at path, keeping the rows of other models."""
+    new = pd.DataFrame(rows)
+    if os.path.exists(path):
+        old = pd.read_csv(path, float_precision="round_trip")  # exact floats
+        new = pd.concat([old[~old.model.isin(new.model)], new])
+    new.sort_values("model", key=lambda m: m.map(ORDER.index), kind="stable").to_csv(path, index=False)
+    print(f"wrote {path}")

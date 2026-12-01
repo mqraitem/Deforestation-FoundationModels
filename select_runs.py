@@ -10,8 +10,6 @@ import argparse
 import os
 import statistics
 
-import pandas as pd
-
 from forestloss import protocol as P
 from forestloss import paths, selection
 from forestloss.models import MODELS
@@ -62,15 +60,8 @@ def main():
     out = paths.tables_dir(args.split, args.data_percentage)
     os.makedirs(out, exist_ok=True)
     for name, rows in (("grid.csv", grid), ("selection.csv", selected)):
-        if rows:
-            path = os.path.join(out, name)
-            new = pd.DataFrame(rows)
-            if os.path.exists(path):  # keep the rows of models not in this call
-                old = pd.read_csv(path, float_precision="round_trip")
-                new = pd.concat([old[~old.model.isin(new.model)], new])
-                new = new.sort_values("model", key=lambda m: m.map(list(MODELS).index), kind="stable")
-            new.to_csv(path, index=False)
-            print(f"wrote {path}")
+        if rows:  # rows of models not in this call are kept
+            selection.update_table(os.path.join(out, name), rows)
 
 
 if __name__ == "__main__":
