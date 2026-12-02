@@ -127,6 +127,20 @@ def check_baseline_thresholds():
     assert k == 0 and abs(dice[0] - 6 / 8) < 1e-12 and abs(dice[1] - 4 / 6) < 1e-12
 
 
+def check_tile_events():
+    from forestloss import events
+    gt = np.zeros((30, 30), int)
+    gt[0:4, 0:4] = 1        # 16 px event
+    gt[10:12, 10:12] = -1   # 4 px ignored component
+    pred = np.zeros((30, 30), bool)
+    pred[0:2, 0:4] = True   # covers 8 px of the event
+    pred[10, 10] = True     # touches only the ignored component: left out
+    pred[20:22, 20:22] = True  # false positive, 4 px
+    rows = sorted(events.tile_events(pred, gt))
+    assert rows == [("event", 16, 8), ("pred", 4, 0), ("pred", 8, 8)], rows
+    assert events.size_bin(np.array([9, 10, 24, 25, 500])).tolist() == [-1, 0, 0, 1, 3]
+
+
 def check_split_separation():
     import json
     import pandas as pd
