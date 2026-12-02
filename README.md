@@ -4,8 +4,8 @@ Do pretrained Earth-observation foundation models (Prithvi-EO V2, 100M and 300M)
 spatio-temporal CNNs (U-TAE, 3D U-Net, 2D U-Net) at mapping recent forest loss from 4-date HLS stacks,
 when tested on geographically unseen regions?
 
-Results are versioned in [`results/`](results/README.md); the current report is
-[`results/v1_2026-11-30/summary.md`](results/v1_2026-11-30/summary.md). The code below follows that
+Documentation and versioned results live in [`docs/`](docs/README.md); the current report is
+[`docs/results/v1_2026-11-30/summary.md`](docs/results/v1_2026-11-30/summary.md). The code below follows that
 report section by section, and reproduces its tables.
 
 ## Layout
