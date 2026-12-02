@@ -12,11 +12,11 @@ import statistics
 import pandas as pd
 
 from forestloss import protocol as P
-from forestloss import runs, spectral
+from forestloss import pixels, runs, spectral
 from forestloss.models import MODELS
 
 ALL_SEEDS = tuple(P.STAGE1_SEEDS) + tuple(P.STAGE2_SEEDS)
-ORDER = list(MODELS) + list(spectral.METHODS)  # row order of the tables
+ORDER = list(MODELS) + list(spectral.METHODS) + list(pixels.METHODS)  # row order of the tables
 
 
 def collect(split_scheme, data_percentage):

@@ -19,6 +19,7 @@ dependencies:
   - pyyaml
   - tqdm
   - matplotlib
+  - lightgbm=4.6         # lightgbm_baseline.py
   - pip:
       - einops
       - timm

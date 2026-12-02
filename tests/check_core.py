@@ -115,6 +115,18 @@ def check_selection_rule():
     assert selection.select(cfgs(rows))[0] is None          # stage 2 incomplete -> no selection
 
 
+def check_baseline_thresholds():
+    from forestloss import baselines
+    edges = np.array([0.0, 0.5, 1.0])
+    score = np.array([0.2, 0.7, 0.9, np.nan, 0.6, 0.1])
+    label = np.array([0, 1, 1, 1, -1, 1])  # unscored loss pixel -> fn; ignored pixel nowhere
+    h, totals = baselines.histogram(score, label, edges)
+    assert baselines.counts_at(h, totals, 1) == (2, 0, 2, 1)   # called loss if score >= 0.5
+    assert baselines.counts_at(h, totals, 0) == (3, 1, 1, 0)
+    k, dice = baselines.best_threshold({"t": (h, totals)})
+    assert k == 0 and abs(dice[0] - 6 / 8) < 1e-12 and abs(dice[1] - 4 / 6) < 1e-12
+
+
 def check_split_separation():
     import json
     import pandas as pd

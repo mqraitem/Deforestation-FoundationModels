@@ -15,7 +15,7 @@ report section by section, and reproduces its tables.
 | 1. Problem & dataset | 4-date HLS chips (before / during / during / after a 30-day alert window), 6 bands, binary loss labels; components < 10 px ignored; per-band normalization with training statistics | [`forestloss/data.py`](forestloss/data.py) |
 | 2. Spatial split | `spatial_gap3_v2`: whole spatial clusters assigned, validation/test ≥ 27 km from training, balanced over 6 k-means regions, no tile dropped | [`split/`](split/): `build_tile_table.py` → `tiles.csv` → `make_split.py` → `nrt_spatial_gap3_v2.json` |
 | 3. Models | Prithvi-300M / 100M (pretrained), Prithvi-300M from scratch, TSViT, U-TAE, 3D U-Net, 2D U-Net | [`forestloss/models/`](forestloss/models/__init__.py) (registry) |
-| 3. Spectral baselines | dNBR / dNDVI drop from the before date, threshold tuned on validation | [`forestloss/spectral.py`](forestloss/spectral.py), [`spectral_baseline.py`](spectral_baseline.py) (CPU) |
+| 3. Non-learned and per-pixel baselines | dNBR / dNDVI drop from the before date; LightGBM on 63 per-pixel features (bands, indices, differences to before); threshold tuned on validation | [`forestloss/spectral.py`](forestloss/spectral.py), [`forestloss/pixels.py`](forestloss/pixels.py), [`forestloss/baselines.py`](forestloss/baselines.py), [`spectral_baseline.py`](spectral_baseline.py), [`lightgbm_baseline.py`](lightgbm_baseline.py) (CPU) |
 | 3. Protocol | CE + 2× Dice, AdamW, grad clip 1.0, batch 16, 1 warmup epoch, LR grid {3e-3, 1e-3, 3e-4, 1e-4}, budgets {10, 25, 50, 100} via warmup-stable-decay, Prithvi backbone at LR/30, fp32 for BatchNorm models | [`forestloss/protocol.py`](forestloss/protocol.py) (all constants), [`forestloss/optim.py`](forestloss/optim.py), [`forestloss/metrics.py`](forestloss/metrics.py), [`train.py`](train.py) |
 | 3. Sweep | stage 1: all (lr, budget), seed 0; stage 2: top-3 finalists, seeds 1–2; WSD branch jobs from main-run snapshots | [`sweep/launch.py`](sweep/launch.py) |
 | 3. Selection | best 3-seed validation mean among the stage-1 finalists | [`select_runs.py`](select_runs.py), [`forestloss/selection.py`](forestloss/selection.py) |
@@ -49,6 +49,7 @@ python sweep/launch.py --stage 2            # finalists, seeds 1 and 2
 python select_runs.py                       # selected setting per model -> selection.csv
 python -m sweep.cluster evaluate.py        # test, once, for the selected settings (GPU job)
 python -m sweep.cluster --cpu spectral_baseline.py   # spectral baselines dNBR / dNDVI (CPU job)
+python -m sweep.cluster --cpu --cpus 16 --time 12:00:00 lightgbm_baseline.py   # per-pixel LightGBM (CPU job)
 python report.py                            # report_{summary,regions,gaps}.csv
 ```
 

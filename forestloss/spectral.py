@@ -13,6 +13,7 @@ date, or on every later date used, leave the pixel without a score, i.e. predict
 import numpy as np
 import rasterio
 
+from forestloss.baselines import histogram
 from forestloss.data import NODATA_VALUE, _pad, fmask_to_contaminated, load_label
 
 RED, NIR, SWIR2, FMASK = 2, 3, 5, 6  # 0-based band indices in the HLS files
@@ -26,7 +27,8 @@ METHODS = {  # name: (display name, second band of the index, post dates: "after
 EDGES = np.round(np.arange(-2.0, 2.0 + 1e-9, 0.001), 3)
 
 
-def _read(path):
+def read_hls(path):
+    """(7, 224, 224) int16: 6 bands and Fmask, nodata kept as NODATA_VALUE."""
     with rasterio.open(path) as src:
         return _pad(src.read(), NODATA_VALUE)  # (7, 224, 224)
 
@@ -41,7 +43,7 @@ def _index(img, band):
 
 def drops(hls_paths):
     """{method: (224, 224) index drop, NaN where the pixel cannot be scored}."""
-    imgs = [_read(p) for p in hls_paths]  # before, during, during, after
+    imgs = [read_hls(p) for p in hls_paths]  # before, during, during, after
     out = {}
     for name, (_, band, post) in METHODS.items():
         idx = [_index(img, band) for img in imgs]
@@ -53,22 +55,6 @@ def drops(hls_paths):
 
 
 def tile_histograms(sample, min_cc_size):
-    """Per method: (2, len(EDGES)) pixel counts of [no loss, loss] whose drop falls in bin i (>= EDGES[i]);
-    unscored pixels are left out. Also (no-loss, loss) totals over the labelled pixels."""
+    """{method: (histogram, totals)} of the tile's index drops (forestloss/baselines.py)."""
     label = load_label(sample["label_path"], min_cc_size)
-    keep = label >= 0
-    totals = np.array([(label == 0).sum(), (label == 1).sum()], np.int64)
-    hists = {}
-    for name, d in drops(sample["hls_paths"]).items():
-        h = np.zeros((2, len(EDGES)), np.int64)
-        scored = keep & ~np.isnan(d)
-        bins = np.searchsorted(EDGES, np.clip(d[scored], EDGES[0], EDGES[-1]), side="right") - 1
-        np.add.at(h, (label[scored], bins), 1)
-        hists[name] = h
-    return hists, totals
-
-
-def counts_at(hist, totals, k):
-    """tp, fp, fn, tn when pixels with drop >= EDGES[k] are called loss."""
-    fp, tp = hist[:, k:].sum(1)
-    return int(tp), int(fp), int(totals[1] - tp), int(totals[0] - fp)
+    return {name: histogram(d, label, EDGES) for name, d in drops(sample["hls_paths"]).items()}
