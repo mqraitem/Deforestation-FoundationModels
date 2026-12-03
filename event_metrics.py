@@ -74,7 +74,8 @@ def model_tiles(model_name, run_dir, split, args, cache):
         ckpt = os.path.join(runs.checkpoint_dir(args.split, args.data_percentage, model_name, record["lr"],
                                                 record["epochs"], record["seed"]), "checkpoint_last.pth")
         cache.update(run_dir=run_dir, model=load_weights(build_model(model_name, pretrained=False), ckpt).to(args.device).eval())
-    loader = DataLoader(ForestLossDataset(split, args.split, args.data_percentage, P.MIN_CC_SIZE),
+    loader = DataLoader(ForestLossDataset(split, args.split, args.data_percentage, P.MIN_CC_SIZE,
+                                          norm=MODELS[model_name].get("norm", "dataset")),
                         batch_size=P.BATCH_SIZE, num_workers=4)
     out = []
     for batch in tqdm(loader, desc=f"{model_name} seed {record['seed']} {split}"):

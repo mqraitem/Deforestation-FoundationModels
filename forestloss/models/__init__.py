@@ -3,6 +3,8 @@
 Each entry: display name; the Prithvi architecture size, if any; whether that backbone starts from the
 pretrained Prithvi weights (only then is it trained at a reduced LR, forestloss/optim.py); whether the
 model uses BatchNorm (BatchNorm models train in fp32, see forestloss/protocol.py); and how to build it.
+Optional, for Prithvi screens (docs/next_steps_2026-12-03.md, track A): norm ("dataset", the default,
+or "prithvi": Prithvi's pretraining band statistics) and focal_gamma (0, the default: plain CE).
 Every model sees all 4 dates (before / during / during / after).
 """
 import copy
@@ -66,6 +68,11 @@ MODELS = {
     # Pretrained Earth-observation foundation models
     "prithvi_300m": dict(display="Prithvi-300M", prithvi="300m", pretrained=True, batchnorm=False, build=_prithvi),
     "prithvi_100m": dict(display="Prithvi-100M", prithvi="100m", pretrained=True, batchnorm=False, build=_prithvi),
+    # Track A screens: Prithvi-300M with one change each
+    "prithvi_300m_prinorm": dict(display="Prithvi-300M (pretraining norm)", prithvi="300m", pretrained=True,
+                                 batchnorm=False, build=_prithvi, norm="prithvi"),
+    "prithvi_300m_focal": dict(display="Prithvi-300M (focal loss)", prithvi="300m", pretrained=True,
+                               batchnorm=False, build=_prithvi, focal_gamma=2.0),
     # Pretraining controls: the Prithvi architectures, randomly initialized
     "prithvi_300m_scratch": dict(display="Prithvi-300M (scratch)", prithvi="300m", pretrained=False,
                                  batchnorm=False, build=_prithvi),

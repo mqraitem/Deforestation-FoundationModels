@@ -36,9 +36,16 @@ def dice_loss(pred, mask, eps=1.0, class_indices=(LOSS_CLASS,)):
     return sum(losses) / len(losses)
 
 
-def segmentation_loss(pred, mask, ce_weight=1.0, dice_weight=0.0):
+def segmentation_loss(pred, mask, ce_weight=1.0, dice_weight=0.0, focal_gamma=0.0):
+    """CE (focal CE if focal_gamma > 0: each pixel's CE x (1 - p_true)^gamma) + dice_weight x Dice."""
     mask = mask.long()
-    total = ce_weight * nn.functional.cross_entropy(pred, mask, ignore_index=IGNORE_INDEX)
+    if focal_gamma > 0:
+        ce = nn.functional.cross_entropy(pred, mask, ignore_index=IGNORE_INDEX, reduction="none")
+        valid = mask != IGNORE_INDEX
+        ce = (ce * (1 - torch.exp(-ce)) ** focal_gamma)[valid]
+        total = ce_weight * (ce.mean() if ce.numel() else pred.sum() * 0)
+    else:
+        total = ce_weight * nn.functional.cross_entropy(pred, mask, ignore_index=IGNORE_INDEX)
     if dice_weight > 0:
         total = total + dice_weight * dice_loss(pred, mask)
     return total

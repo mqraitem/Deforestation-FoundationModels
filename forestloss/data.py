@@ -180,6 +180,11 @@ def band_stats(split_scheme, data_percentage=1.0):
     return means, stds
 
 
+# Prithvi-EO V2 pretraining statistics (HLS reflectance x 10000; blue, green, red, NIR, SWIR1, SWIR2)
+PRITHVI_MEANS = np.array([1087.0, 1342.0, 1433.0, 2734.0, 1958.0, 1363.0])
+PRITHVI_STDS = np.array([2248.0, 2179.0, 2178.0, 1850.0, 1242.0, 1049.0])
+
+
 def normalize(image, means, stds):
     """image (6, T, H, W) int16 -> float32 standardized, nodata -> 0."""
     m = means.reshape(-1, 1, 1, 1)
@@ -193,9 +198,11 @@ class ForestLossDataset(Dataset):
     """Returns {"image": (6, T, 224, 224) float32, "gt_mask": (224, 224) int64, "doys": (T,) int64 day of
     year of each date, "tile": tile id}."""
 
-    def __init__(self, split, split_scheme, data_percentage=1.0, min_cc_size=10, d4_aug=False):
+    def __init__(self, split, split_scheme, data_percentage=1.0, min_cc_size=10, d4_aug=False, norm="dataset"):
         self.samples = get_samples(split, split_scheme, data_percentage)
-        self.means, self.stds = band_stats(split_scheme, data_percentage)
+        # norm "dataset": training-split statistics (all models); "prithvi": Prithvi's pretraining ones
+        self.means, self.stds = (band_stats(split_scheme, data_percentage) if norm == "dataset"
+                                 else (PRITHVI_MEANS, PRITHVI_STDS))
         self.min_cc_size = min_cc_size
         # Random dihedral (D4) transform per sample: 0-3 quarter turns, then an optional horizontal
         # flip, applied identically to every date and the label. Training only.

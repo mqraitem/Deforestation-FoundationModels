@@ -9,6 +9,8 @@ branch job that waits for the main job (-hold_jid), starts from its snapshot and
 Under SGE the main run releases a branch as soon as its snapshot exists (sweep/release_branches.py).
 
   python sweep/launch.py --stage 1 [--models utae unet3d] [--lrs 1e-3] [--dry_run]
+  python sweep/launch.py --stage 1 --models prithvi_300m_focal --lrs 1e-3 3e-4 --budgets 10 25   (a screen)
+The main run of a (model, lr, seed) is its longest budget (100 in the full sweep).
   python sweep/launch.py --stage 2 [--models utae]
 Safe to re-run: finished runs and jobs already queued (same name) are skipped.
 """
@@ -32,6 +34,8 @@ from sweep import cluster  # noqa: E402
 RESOURCES = {
     "prithvi_300m": ("48G", "48:00:00", "8.9"),
     "prithvi_300m_scratch": ("48G", "48:00:00", "8.9"),
+    "prithvi_300m_prinorm": ("48G", "48:00:00", "8.9"),
+    "prithvi_300m_focal": ("48G", "48:00:00", "8.9"),
     "prithvi_100m": ("32G", "36:00:00", "8.9"),
     "prithvi_100m_scratch": ("32G", "36:00:00", "8.9"),
     "utae": ("32G", "36:00:00", None),
@@ -42,14 +46,14 @@ RESOURCES = {
 BRANCH_TIME = "24:00:00"
 
 
-def plan(stage, models, lrs, split, data_percentage):
+def plan(stage, models, lrs, split, data_percentage, budgets=P.EPOCH_BUDGETS):
     """{(model, lr, seed): set of epoch budgets to run}."""
     jobs = {}
     if stage == 1:
         for model in models:
             for lr in lrs:
                 for seed in P.STAGE1_SEEDS:
-                    jobs[(model, lr, seed)] = set(P.EPOCH_BUDGETS)
+                    jobs[(model, lr, seed)] = set(budgets)
         return jobs
     table = selection.collect(split, data_percentage)
     for model in models:
@@ -68,7 +72,8 @@ def submit_tree(model, lr, seed, budgets, split, dp, active, dry_run):
     """The main run plus the branch runs of `budgets` for one (model, lr, seed)."""
     gpu_mem, main_time, gpu_c = RESOURCES[model]
     snap_dir = runs.snapshot_dir(split, dp, model, lr, seed)
-    branches = sorted(b for b in budgets if b != P.MAIN_BUDGET)
+    main = max(budgets)
+    branches = sorted(b for b in budgets if b != main)
 
     def status(epochs):
         name = cluster.job_name(f"{model}_{runs.run_name(lr, epochs, seed)}")
@@ -89,14 +94,14 @@ def submit_tree(model, lr, seed, budgets, split, dp, active, dry_run):
         return "submitted", cluster.submit(cmd, log, name, time=time, gpu_mem=gpu_mem, gpu_c=gpu_c, hold=hold)
 
     todo = [b for b in branches if status(b)[1] == "todo"]
-    main_state = status(P.MAIN_BUDGET)[1]
+    main_state = status(main)[1]
     if main_state == "todo" and not dry_run:
         for stale in glob.glob(os.path.join(snap_dir, "stable_ep*.pth")):  # from an earlier, dead main run
             print(f"removing stale snapshot {stale}")
             os.remove(stale)
-    main_state, main_id = submit(P.MAIN_BUDGET, ["--snapshot_budgets", ",".join(map(str, todo))] if todo else [],
+    main_state, main_id = submit(main, ["--snapshot_budgets", ",".join(map(str, todo))] if todo else [],
                                  main_time, None)
-    states = {P.MAIN_BUDGET: main_state}
+    states = {main: main_state}
     for b in branches:
         snapshot = snapshot_path(snap_dir, P.wsd_decay_start(b))
         if main_state == "done" and b in todo and not os.path.exists(snapshot):
@@ -112,6 +117,7 @@ def main():
     p.add_argument("--stage", type=int, choices=[1, 2], required=True)
     p.add_argument("--models", nargs="+", default=list(MODELS), choices=list(MODELS))
     p.add_argument("--lrs", nargs="+", type=float, default=list(P.LEARNING_RATES))
+    p.add_argument("--budgets", nargs="+", type=int, default=list(P.EPOCH_BUDGETS), help="Stage 1 epoch budgets.")
     p.add_argument("--split", default=P.SPLIT_SCHEME)
     p.add_argument("--data_percentage", type=float, default=1.0)
     p.add_argument("--dry_run", action="store_true")
@@ -119,7 +125,7 @@ def main():
 
     os.chdir(REPO_ROOT)
     active = {} if args.dry_run else cluster.active_jobs()
-    for (model, lr, seed), budgets in plan(args.stage, args.models, args.lrs, args.split, args.data_percentage).items():
+    for (model, lr, seed), budgets in plan(args.stage, args.models, args.lrs, args.split, args.data_percentage, args.budgets).items():
         submit_tree(model, lr, seed, budgets, args.split, args.data_percentage, active, args.dry_run)
     if not args.dry_run and cluster.scheduler() == "sge":  # branches whose snapshot already exists
         subprocess.run([sys.executable, "sweep/release_branches.py"], check=False)

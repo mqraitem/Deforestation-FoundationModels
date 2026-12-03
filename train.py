@@ -99,14 +99,16 @@ def main():
     record = {
         "model": args.model, "display_name": spec["display"], "split_scheme": args.split,
         "data_percentage": args.data_percentage, "lr": args.lr, "epochs": args.epochs, "seed": args.seed,
-        "pretrained": spec["pretrained"], "amp": amp, "init_from": args.init_from,
+        "pretrained": spec["pretrained"], "norm": spec.get("norm", "dataset"),
+        "focal_gamma": spec.get("focal_gamma", 0.0), "amp": amp, "init_from": args.init_from,
         "protocol": {k: getattr(P, k) for k in dir(P) if k.isupper()},
         "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "job_id": os.environ.get("JOB_ID") or os.environ.get("SLURM_JOB_ID"), "status": "running",
     }
     runs.write_json(os.path.join(record_dir, "run.json"), record)
 
-    data_kw = dict(split_scheme=args.split, data_percentage=args.data_percentage, min_cc_size=P.MIN_CC_SIZE)
+    data_kw = dict(split_scheme=args.split, data_percentage=args.data_percentage, min_cc_size=P.MIN_CC_SIZE,
+                   norm=spec.get("norm", "dataset"))
     train_loader = _loader(ForestLossDataset("training", d4_aug=P.D4_AUG, **data_kw), True, args.num_workers)
     val_loader = _loader(ForestLossDataset("validation", **data_kw), False, args.eval_num_workers)
 
@@ -142,7 +144,8 @@ def main():
             set_lr(optimizer, epoch, step, len(train_loader), args.epochs)
             optimizer.zero_grad(set_to_none=True)
             with autocast(device_type="cuda", enabled=amp):
-                loss = segmentation_loss(forward(model, inputs, batch), gt, ce_weight=P.CE_WEIGHT, dice_weight=P.DICE_WEIGHT)
+                loss = segmentation_loss(forward(model, inputs, batch), gt, ce_weight=P.CE_WEIGHT, dice_weight=P.DICE_WEIGHT,
+                                         focal_gamma=spec.get("focal_gamma", 0.0))
             loss_sum += loss.item() * inputs.size(0)
             n_seen += inputs.size(0)
             scaler.scale(loss).backward()
