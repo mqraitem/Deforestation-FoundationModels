@@ -1,7 +1,12 @@
 """Event-level recall and precision by clearing size (forestloss/events.py), for every model and
 baseline in selection.csv and every seed of its selected setting.
 
-Per run: <run dir>/events_<validation|testing>.csv (one row per event / predicted component). Then
+Per run and split (validation / testing), from each pixel's loss score (trained models: logit of loss
+minus logit of no loss, so threshold 0 = argmax; baselines: their score and validation threshold):
+  <run dir>/events_<split>.csv   one row per event / predicted component at the run's threshold, with
+                                 each event's max and median score (for other thresholds, pr_curves.py)
+  <run dir>/scores_<split>.npz   per tile, histogram of the scores of no-loss and loss pixels
+Then
 artifacts/tables/<split>/datapct-<p>/events_by_size.csv, per model, split and size bin (means over seeds):
   events, event_recall (event touched by the prediction), event_recall50 (>= 50% of its pixels
   predicted), pixel_recall (share of the bin's event pixels predicted);
@@ -32,38 +37,38 @@ from forestloss.models import MODELS, build_model, forward
 from forestloss.selection import ORDER
 
 SPLITS = ("validation", "testing")
-COLUMNS = ["tile", "kind", "size", "overlap"]
+COLUMNS = ["tile", "kind", "size", "overlap", "max_score", "median_score"]
+LOGIT_EDGES = np.round(np.arange(-20.0, 20.0 + 1e-9, 0.01), 2)  # score bins of the trained models
 
 
-def _spectral_rows(sample, name, threshold):
+def _spectral_tile(sample, name, threshold):
     d = spectral.drops(sample["hls_paths"])[name]
-    pred = np.nan_to_num(d, nan=-np.inf) >= threshold
-    return [(sample["sample_id"], *r) for r in events.tile_events(pred, load_label(sample["label_path"], P.MIN_CC_SIZE))]
+    return sample["sample_id"], *events.tile_summary(d, load_label(sample["label_path"], P.MIN_CC_SIZE),
+                                                     spectral.EDGES, threshold)
 
 
-def _lightgbm_rows(sample, threshold):
+def _lightgbm_tile(sample, threshold):
     prob = pixels._BOOSTER.predict(pixels.features(sample["hls_paths"]), num_threads=1).reshape(224, 224)
-    return [(sample["sample_id"], *r)
-            for r in events.tile_events(prob >= threshold, load_label(sample["label_path"], P.MIN_CC_SIZE))]
+    return sample["sample_id"], *events.tile_summary(prob, load_label(sample["label_path"], P.MIN_CC_SIZE),
+                                                     pixels.EDGES, threshold)
 
 
-def baseline_rows(model, run_dir, split, args):
+def baseline_tiles(model, run_dir, split, args):
     record = runs.read_record(run_dir)
     samples = get_samples(split, args.split, 1.0)
     ctx = multiprocessing.get_context("spawn")
     if model in spectral.METHODS:
-        fn, kw = partial(_spectral_rows, name=model, threshold=record["threshold"]), {}
+        fn, kw, edges = partial(_spectral_tile, name=model, threshold=record["threshold"]), {}, spectral.EDGES
     else:
         with open(os.path.join(run_dir, "model.txt")) as f:
             kw = dict(initializer=pixels.init_predictor, initargs=(f.read(),))
-        fn = partial(_lightgbm_rows, threshold=record["threshold"])
+        fn, edges = partial(_lightgbm_tile, threshold=record["threshold"]), pixels.EDGES
     with ProcessPoolExecutor(args.workers, mp_context=ctx, **kw) as ex:
-        out = list(tqdm(ex.map(fn, samples, chunksize=4), total=len(samples), desc=f"{model} {split}"))
-    return [r for rows in out for r in rows]
+        return list(tqdm(ex.map(fn, samples, chunksize=4), total=len(samples), desc=f"{model} {split}")), edges
 
 
 @torch.no_grad()
-def model_rows(model_name, run_dir, split, args, cache):
+def model_tiles(model_name, run_dir, split, args, cache):
     record = runs.read_record(run_dir)
     if cache.get("run_dir") != run_dir:
         ckpt = os.path.join(runs.checkpoint_dir(args.split, args.data_percentage, model_name, record["lr"],
@@ -71,12 +76,22 @@ def model_rows(model_name, run_dir, split, args, cache):
         cache.update(run_dir=run_dir, model=load_weights(build_model(model_name, pretrained=False), ckpt).to(args.device).eval())
     loader = DataLoader(ForestLossDataset(split, args.split, args.data_percentage, P.MIN_CC_SIZE),
                         batch_size=P.BATCH_SIZE, num_workers=4)
-    rows = []
+    out = []
     for batch in tqdm(loader, desc=f"{model_name} seed {record['seed']} {split}"):
-        pred = forward(cache["model"], batch["image"].float().to(args.device), batch).argmax(1).cpu().numpy() == 1
-        for tile, p, gt in zip(batch["tile"], pred, batch["gt_mask"].numpy()):
-            rows += [(tile, *r) for r in events.tile_events(p, gt)]
-    return rows
+        logits = forward(cache["model"], batch["image"].float().to(args.device), batch).float()
+        score = (logits[:, 1] - logits[:, 0]).cpu().numpy()
+        score[score == 0] = -1e-6  # a tie is "no loss" under argmax (U-TAE's ReLU output ties often at 0, 0)
+        for tile, sc, gt in zip(batch["tile"], score, batch["gt_mask"].numpy()):
+            out.append((tile, *events.tile_summary(sc, gt, LOGIT_EDGES, 0.0)))
+    return out, LOGIT_EDGES
+
+
+def save(run_dir, split, tiles, edges):
+    rows = [(t, *r) for t, ev, _ in tiles for r in ev]
+    pd.DataFrame(rows, columns=COLUMNS).to_csv(os.path.join(run_dir, f"events_{split}.csv"), index=False)
+    np.savez_compressed(os.path.join(run_dir, f"scores_{split}.npz"), tiles=np.array([t for t, _, _ in tiles]),
+                        hist=np.stack([h for _, _, (h, _) in tiles]).astype(np.uint16),
+                        totals=np.stack([tot for _, _, (_, tot) in tiles]), edges=edges)
 
 
 def summarize(df):
@@ -109,17 +124,16 @@ def main():
 
     out_dir = paths.tables_dir(args.split, args.data_percentage)
     sel = pd.read_csv(os.path.join(out_dir, "selection.csv"))
-    sel = sel[sel.model.isin(args.models or ORDER)]
-    table, cache = [], {}
+    table, cache = [], {}  # --models limits what is computed; the table covers every model with files
     for row in sel.itertuples():
         for run_dir in row.run_dirs.split():
             run_dir = os.path.join(paths.REPO_ROOT, run_dir)
             for split in SPLITS:
                 path = os.path.join(run_dir, f"events_{split}.csv")
-                if not args.summary_only and (args.force or not os.path.exists(path)):
-                    rows = (model_rows(row.model, run_dir, split, args, cache) if row.model in MODELS
-                            else baseline_rows(row.model, run_dir, split, args))
-                    pd.DataFrame(rows, columns=COLUMNS).to_csv(path, index=False)
+                done = os.path.exists(os.path.join(run_dir, f"scores_{split}.npz"))
+                if not args.summary_only and (args.force or not done) and row.model in (args.models or ORDER):
+                    save(run_dir, split, *(model_tiles(row.model, run_dir, split, args, cache) if row.model in MODELS
+                                           else baseline_tiles(row.model, run_dir, split, args)))
                 if os.path.exists(path):
                     for r in summarize(pd.read_csv(path)):
                         table.append({"model": row.display_name, "split": split, "run_dir": run_dir, **r})

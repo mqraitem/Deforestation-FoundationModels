@@ -136,8 +136,12 @@ def check_tile_events():
     pred[0:2, 0:4] = True   # covers 8 px of the event
     pred[10, 10] = True     # touches only the ignored component: left out
     pred[20:22, 20:22] = True  # false positive, 4 px
-    rows = sorted(events.tile_events(pred, gt))
+    rows = sorted(r[:3] for r in events.tile_events(pred, gt))
     assert rows == [("event", 16, 8), ("pred", 4, 0), ("pred", 8, 8)], rows
+    score = np.where(pred, 1.0, 0.0)
+    score[0, 0] = 2.0
+    ev = [r for r in events.tile_events(pred, gt, score) if r[0] == "event"]
+    assert ev == [("event", 16, 8, 2.0, 1.0)], ev   # 8 of 16 pixels >= 1: upper median is 1
     assert events.size_bin(np.array([9, 10, 24, 25, 500])).tolist() == [-1, 0, 0, 1, 3]
 
 
