@@ -4,7 +4,8 @@ Each entry: display name; the Prithvi architecture size, if any; whether that ba
 pretrained Prithvi weights (only then is it trained at a reduced LR, forestloss/optim.py); whether the
 model uses BatchNorm (BatchNorm models train in fp32, see forestloss/protocol.py); and how to build it.
 Optional, for Prithvi screens (docs/next_steps_2026-12-03.md, track A): norm ("dataset", the default,
-or "prithvi": Prithvi's pretraining band statistics) and focal_gamma (0, the default: plain CE).
+or "prithvi": Prithvi's pretraining band statistics), focal_gamma (0, the default: plain CE) and crop
+(train on random crop x crop windows; with build=_prithvi_2x, Prithvi sees each window enlarged 2x).
 Every model sees all 4 dates (before / during / during / after).
 """
 import copy
@@ -64,6 +65,14 @@ def _prithvi(spec, num_frames, pretrained):
     return PrithviTemporalSeg(prithvi_config(size, num_frames), prithvi_ckpt_path=weights, n_classes=N_CLASSES)
 
 
+def _prithvi_2x(spec, num_frames, pretrained):
+    from forestloss.models.prithvi import PrithviTemporalSeg2x
+    load = pretrained and spec["pretrained"]
+    weights = os.path.join(paths.PRITHVI_WEIGHTS, PRITHVI_WEIGHT_FILES[spec["prithvi"]]) if load else None
+    return PrithviTemporalSeg2x(prithvi_config(spec["prithvi"], num_frames), prithvi_ckpt_path=weights,
+                                n_classes=N_CLASSES, block=spec["crop"])
+
+
 MODELS = {
     # Pretrained Earth-observation foundation models
     "prithvi_300m": dict(display="Prithvi-300M", prithvi="300m", pretrained=True, batchnorm=False, build=_prithvi),
@@ -73,6 +82,8 @@ MODELS = {
                                  batchnorm=False, build=_prithvi, norm="prithvi"),
     "prithvi_300m_focal": dict(display="Prithvi-300M (focal loss)", prithvi="300m", pretrained=True,
                                batchnorm=False, build=_prithvi, focal_gamma=2.0),
+    "prithvi_300m_2x": dict(display="Prithvi-300M (2x resolution)", prithvi="300m", pretrained=True,
+                            batchnorm=False, build=_prithvi_2x, crop=112),
     # Pretraining controls: the Prithvi architectures, randomly initialized
     "prithvi_300m_scratch": dict(display="Prithvi-300M (scratch)", prithvi="300m", pretrained=False,
                                  batchnorm=False, build=_prithvi),

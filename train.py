@@ -100,7 +100,7 @@ def main():
         "model": args.model, "display_name": spec["display"], "split_scheme": args.split,
         "data_percentage": args.data_percentage, "lr": args.lr, "epochs": args.epochs, "seed": args.seed,
         "pretrained": spec["pretrained"], "norm": spec.get("norm", "dataset"),
-        "focal_gamma": spec.get("focal_gamma", 0.0), "amp": amp, "init_from": args.init_from,
+        "focal_gamma": spec.get("focal_gamma", 0.0), "crop": spec.get("crop"), "amp": amp, "init_from": args.init_from,
         "protocol": {k: getattr(P, k) for k in dir(P) if k.isupper()},
         "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "job_id": os.environ.get("JOB_ID") or os.environ.get("SLURM_JOB_ID"), "status": "running",
@@ -109,7 +109,8 @@ def main():
 
     data_kw = dict(split_scheme=args.split, data_percentage=args.data_percentage, min_cc_size=P.MIN_CC_SIZE,
                    norm=spec.get("norm", "dataset"))
-    train_loader = _loader(ForestLossDataset("training", d4_aug=P.D4_AUG, **data_kw), True, args.num_workers)
+    train_loader = _loader(ForestLossDataset("training", d4_aug=P.D4_AUG, crop=spec.get("crop"), **data_kw), True,
+                           args.num_workers)
     val_loader = _loader(ForestLossDataset("validation", **data_kw), False, args.eval_num_workers)
 
     device = args.device

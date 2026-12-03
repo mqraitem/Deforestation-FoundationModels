@@ -198,7 +198,8 @@ class ForestLossDataset(Dataset):
     """Returns {"image": (6, T, 224, 224) float32, "gt_mask": (224, 224) int64, "doys": (T,) int64 day of
     year of each date, "tile": tile id}."""
 
-    def __init__(self, split, split_scheme, data_percentage=1.0, min_cc_size=10, d4_aug=False, norm="dataset"):
+    def __init__(self, split, split_scheme, data_percentage=1.0, min_cc_size=10, d4_aug=False, norm="dataset",
+                 crop=None):
         self.samples = get_samples(split, split_scheme, data_percentage)
         # norm "dataset": training-split statistics (all models); "prithvi": Prithvi's pretraining ones
         self.means, self.stds = (band_stats(split_scheme, data_percentage) if norm == "dataset"
@@ -207,6 +208,7 @@ class ForestLossDataset(Dataset):
         # Random dihedral (D4) transform per sample: 0-3 quarter turns, then an optional horizontal
         # flip, applied identically to every date and the label. Training only.
         self.d4_aug = d4_aug
+        self.crop = crop  # training only: one random crop x crop window per tile (after the D4 transform)
 
     def __len__(self):
         return len(self.samples)
@@ -226,5 +228,9 @@ class ForestLossDataset(Dataset):
                 return np.ascontiguousarray(a[..., ::-1] if flip else a)
 
             image, gt_mask = d4(image), d4(gt_mask)
+        if self.crop:
+            i, j = (int(v) for v in torch.randint(0, TILE_SIZE - self.crop + 1, (2,)))
+            image = np.ascontiguousarray(image[..., i:i + self.crop, j:j + self.crop])
+            gt_mask = np.ascontiguousarray(gt_mask[..., i:i + self.crop, j:j + self.crop])
         return {"image": image, "gt_mask": gt_mask, "doys": np.array(sample["doys"], dtype=np.int64),
                 "tile": sample["sample_id"]}

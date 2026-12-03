@@ -138,3 +138,24 @@ class PrithviTemporalSeg(nn.Module):
     def forward(self, x):  # x: (B, C, T, H, W), normalized bands
         features = self.upscale_blocks(self.reshaper(self.backbone(x)))
         return self.head(torch.cat([features, x], dim=1))
+
+
+class PrithviTemporalSeg2x(PrithviTemporalSeg):
+    """Prithvi at 2x effective resolution: the input is cut into block x block windows, each enlarged
+    2x (bilinear) to the model's img_size, and the logits are averaged back down 2x and stitched. Each
+    16 x 16 token then covers 8 x 8 input pixels. Training uses block-sized crops (one window); a full
+    224 x 224 tile is 4 windows. Parameter names are those of PrithviTemporalSeg."""
+
+    def __init__(self, *args, block=112, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.block = block
+
+    def forward(self, x):  # x: (B, C, T, H, W), H and W multiples of block
+        b, c, t, h, w = x.shape
+        k = self.block
+        nh, nw = h // k, w // k
+        win = x.reshape(b, c, t, nh, k, nw, k).permute(0, 3, 5, 1, 2, 4, 6).reshape(b * nh * nw, c, t, k, k)
+        win = nn.functional.interpolate(win, scale_factor=(1, 2, 2), mode="trilinear", align_corners=False)
+        out = nn.functional.avg_pool2d(super().forward(win), 2)  # (b * nh * nw, n_classes, k, k)
+        n = out.shape[1]
+        return out.reshape(b, nh, nw, n, k, k).permute(0, 3, 1, 4, 2, 5).reshape(b, n, h, w)
