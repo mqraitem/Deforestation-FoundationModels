@@ -5,7 +5,7 @@ spatio-temporal CNNs (U-TAE, 3D U-Net, 2D U-Net) at mapping recent forest loss f
 when tested on geographically unseen regions?
 
 Documentation and versioned results live in [`docs/`](docs/README.md); the current report is
-[`docs/results/v1_2026-11-30/summary.md`](docs/results/v1_2026-11-30/summary.md). The code below follows that
+[`docs/results/v2_2026-12-03/summary.md`](docs/results/v2_2026-12-03/summary.md). The code below follows that
 report section by section, and reproduces its tables.
 
 ## Layout
