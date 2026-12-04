@@ -73,6 +73,13 @@ def _prithvi_2x(spec, num_frames, pretrained):
                                 n_classes=N_CLASSES, block=spec["crop"])
 
 
+def _prithvi_msdiff(spec, num_frames, pretrained):
+    from forestloss.models.prithvi_msdiff import PrithviMSDiff
+    load = pretrained and spec["pretrained"]
+    weights = os.path.join(paths.PRITHVI_WEIGHTS, PRITHVI_WEIGHT_FILES[spec["prithvi"]]) if load else None
+    return PrithviMSDiff(prithvi_config(spec["prithvi"], num_frames), prithvi_ckpt_path=weights, n_classes=N_CLASSES)
+
+
 MODELS = {
     # Pretrained Earth-observation foundation models
     "prithvi_300m": dict(display="Prithvi-300M", prithvi="300m", pretrained=True, batchnorm=False, build=_prithvi),
@@ -84,6 +91,9 @@ MODELS = {
                                batchnorm=False, build=_prithvi, focal_gamma=2.0),
     "prithvi_300m_2x": dict(display="Prithvi-300M (2x resolution)", prithvi="300m", pretrained=True,
                             batchnorm=False, build=_prithvi_2x, crop=112),
+    # Track B screen: multi-level temporal-difference decoder (forestloss/models/prithvi_msdiff.py)
+    "prithvi_300m_msdiff": dict(display="Prithvi-300M (MSDiff)", prithvi="300m", pretrained=True,
+                                batchnorm=False, build=_prithvi_msdiff),
     # Pretraining controls: the Prithvi architectures, randomly initialized
     "prithvi_300m_scratch": dict(display="Prithvi-300M (scratch)", prithvi="300m", pretrained=False,
                                  batchnorm=False, build=_prithvi),
