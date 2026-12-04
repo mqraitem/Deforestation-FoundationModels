@@ -156,6 +156,8 @@ class PrithviTemporalSeg2x(PrithviTemporalSeg):
         nh, nw = h // k, w // k
         win = x.reshape(b, c, t, nh, k, nw, k).permute(0, 3, 5, 1, 2, 4, 6).reshape(b * nh * nw, c, t, k, k)
         win = nn.functional.interpolate(win, scale_factor=(1, 2, 2), mode="trilinear", align_corners=False)
-        out = nn.functional.avg_pool2d(super().forward(win), 2)  # (b * nh * nw, n_classes, k, k)
+        # windows in chunks of the input batch size, so memory stays that of a normal batch
+        out = torch.cat([nn.functional.avg_pool2d(super(PrithviTemporalSeg2x, self).forward(w), 2)
+                         for w in win.split(b)])  # (b * nh * nw, n_classes, k, k)
         n = out.shape[1]
         return out.reshape(b, nh, nw, n, k, k).permute(0, 3, 1, 4, 2, 5).reshape(b, n, h, w)
