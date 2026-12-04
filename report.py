@@ -9,10 +9,15 @@ Pairwise gaps (A - B) of pooled and region-averaged Dice with a paired cluster b
 clusters (column `cluster`) are resampled with replacement, the same clusters for both models; 95%
 percentile CI and two-sided bootstrap p.
 
-Input: selection.csv (select_runs.py, spectral_baseline.py) and per-tile counts (evaluate.py,
-spectral_baseline.py). Output:
-  artifacts/tables/<split>/datapct-<p>/report_{summary,regions,gaps}.csv
-  python report.py [--models prithvi_300m utae]
+Cutoff (standard): each run's validation-tuned threshold (pr_curves.py writes its per-tile counts,
+tile_counts_<split>_tuned.csv). --cutoff argmax uses the default threshold instead (trained models:
+argmax; tile_counts_<split>.csv from evaluate.py / the baselines).
+
+Input: selection.csv (select_runs.py, spectral_baseline.py, lightgbm_baseline.py) and per-tile counts.
+Output:
+  artifacts/tables/<split>/datapct-<p>/report_{summary,regions,gaps}.csv          (tuned cutoffs)
+  artifacts/tables/<split>/datapct-<p>/report_{summary,regions,gaps}_argmax.csv   (--cutoff argmax)
+  python report.py [--models prithvi_300m utae] [--cutoff argmax]
 """
 import argparse
 import itertools
@@ -39,7 +44,9 @@ def main():
     p.add_argument("--models", nargs="+", default=None, choices=ORDER)
     p.add_argument("--n_boot", type=int, default=10000)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--cutoff", choices=["tuned", "argmax"], default="tuned")
     args = p.parse_args()
+    suffix = "_tuned" if args.cutoff == "tuned" else ""
 
     out_dir = paths.tables_dir(args.split, args.data_percentage)
     sel = pd.read_csv(os.path.join(out_dir, "selection.csv")).set_index("model")
@@ -51,7 +58,7 @@ def main():
     summary, regional, gaps = [], [], []
 
     for split in SPLITS:
-        counts = {name: [runs.read_tile_counts(os.path.join(d, f"tile_counts_{split}.csv")) for d in dirs]
+        counts = {name: [runs.read_tile_counts(os.path.join(d, f"tile_counts_{split}{suffix}.csv")) for d in dirs]
                   for name, dirs in models.items()}
         tiles = sorted(set.intersection(*(set(c) for cs in counts.values() for c in cs)))
         clusters = info.loc[tiles, "cluster"].to_numpy()
@@ -105,8 +112,9 @@ def main():
     print("\n== pairwise gaps A - B, cluster bootstrap 95% CI")
     print(g.round(4).to_string(index=False))
     for name, df in (("summary", s), ("regions", r), ("gaps", g)):
-        df.to_csv(os.path.join(out_dir, f"report_{name}.csv"), index=False)
-    print(f"\nwrote {os.path.relpath(out_dir, paths.REPO_ROOT)}/report_{{summary,regions,gaps}}.csv")
+        df.to_csv(os.path.join(out_dir, f"report_{name}{'' if args.cutoff == 'tuned' else '_argmax'}.csv"), index=False)
+    print(f"\nwrote {os.path.relpath(out_dir, paths.REPO_ROOT)}/report_{{summary,regions,gaps}}"
+          f"{'' if args.cutoff == 'tuned' else '_argmax'}.csv ({args.cutoff} cutoffs)")
 
 
 if __name__ == "__main__":

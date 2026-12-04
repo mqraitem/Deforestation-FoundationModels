@@ -19,7 +19,7 @@ report section by section, and reproduces its tables.
 | 3. Protocol | CE + 2× Dice, AdamW, grad clip 1.0, batch 16, 1 warmup epoch, LR grid {3e-3, 1e-3, 3e-4, 1e-4}, budgets {10, 25, 50, 100} via warmup-stable-decay, Prithvi backbone at LR/30, fp32 for BatchNorm models | [`forestloss/protocol.py`](forestloss/protocol.py) (all constants), [`forestloss/optim.py`](forestloss/optim.py), [`forestloss/metrics.py`](forestloss/metrics.py), [`train.py`](train.py) |
 | 3. Sweep | stage 1: all (lr, budget), seed 0; stage 2: top-3 finalists, seeds 1–2; WSD branch jobs from main-run snapshots | [`sweep/launch.py`](sweep/launch.py) |
 | 3. Selection | best 3-seed validation mean among the stage-1 finalists | [`select_runs.py`](select_runs.py), [`forestloss/selection.py`](forestloss/selection.py) |
-| 4. Results | selected setting evaluated once on test; pooled and region-averaged Dice; paired cluster bootstrap | [`evaluate.py`](evaluate.py) (GPU), [`report.py`](report.py) |
+| 4. Results | selected setting evaluated once on test at each seed's validation-tuned cutoff (best validation Dice; argmax kept as a secondary table); pooled and region-averaged Dice; paired cluster bootstrap; AP and event recall by clearing size | [`evaluate.py`](evaluate.py), [`event_metrics.py`](event_metrics.py) (GPU), [`pr_curves.py`](pr_curves.py), [`report.py`](report.py) |
 
 ## Setup
 
@@ -50,7 +50,10 @@ python select_runs.py                       # selected setting per model -> sele
 python -m sweep.cluster evaluate.py        # test, once, for the selected settings (GPU job)
 python -m sweep.cluster --cpu spectral_baseline.py   # spectral baselines dNBR / dNDVI (CPU job)
 python -m sweep.cluster --cpu --cpus 16 --time 12:00:00 lightgbm_baseline.py   # per-pixel LightGBM (CPU job)
-python report.py                            # report_{summary,regions,gaps}.csv
+python -m sweep.cluster --gpu_mem 24G event_metrics.py   # per-pixel scores and events, all selected runs (GPU job)
+python pr_curves.py                         # validation-tuned cutoffs, AP, PR at matched precision
+python report.py                            # report_{summary,regions,gaps}.csv at tuned cutoffs
+python report.py --cutoff argmax            # ..._argmax.csv at the default threshold
 ```
 
 Tables go to `artifacts/tables/<split>/datapct-<p>/`. `--models` restricts any step to some models,

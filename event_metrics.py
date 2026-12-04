@@ -15,9 +15,12 @@ Use validation for design decisions; test is computed for the final report.
 
   python event_metrics.py                       (trained models need a GPU; baselines run on CPU)
   python event_metrics.py --summary_only        (tables from existing per-run files)
+  python event_metrics.py --run_dirs 'artifacts/runs/<split>/datapct-1/prithvi_300m_focal/*' --splits validation
+                                                (any runs, e.g. screens; per-run files only, for pr_curves.py --run_dirs)
   python -m sweep.cluster --time 4:00:00 event_metrics.py
 """
 import argparse
+import glob
 import multiprocessing
 import os
 from concurrent.futures import ProcessPoolExecutor
@@ -121,15 +124,28 @@ def main():
     p.add_argument("--force", action="store_true", help="Recompute existing per-run files.")
     p.add_argument("--device", default="cuda")
     p.add_argument("--workers", type=int, default=int(os.environ.get("NSLOTS", os.cpu_count() or 1)))
+    p.add_argument("--run_dirs", nargs="+", default=None, help="Glob(s) of run folders of trained models.")
+    p.add_argument("--splits", nargs="+", default=list(SPLITS), choices=SPLITS)
     args = p.parse_args()
+
+    cache = {}
+    if args.run_dirs:  # any trained runs (e.g. screens), only the per-run score / event files
+        for run_dir in sorted({d for g in args.run_dirs for d in glob.glob(g)}):
+            if not runs.is_finished(run_dir):
+                continue
+            model = runs.read_record(run_dir)["model"]
+            for split in args.splits:
+                if args.force or not os.path.exists(os.path.join(run_dir, f"scores_{split}.npz")):
+                    save(run_dir, split, *model_tiles(model, run_dir, split, args, cache))
+        return
 
     out_dir = paths.tables_dir(args.split, args.data_percentage)
     sel = pd.read_csv(os.path.join(out_dir, "selection.csv"))
-    table, cache = [], {}  # --models limits what is computed; the table covers every model with files
+    table = []  # --models limits what is computed; the table covers every model with files
     for row in sel.itertuples():
         for run_dir in row.run_dirs.split():
             run_dir = os.path.join(paths.REPO_ROOT, run_dir)
-            for split in SPLITS:
+            for split in args.splits:
                 path = os.path.join(run_dir, f"events_{split}.csv")
                 done = os.path.exists(os.path.join(run_dir, f"scores_{split}.npz"))
                 if not args.summary_only and (args.force or not done) and row.model in (args.models or ORDER):
