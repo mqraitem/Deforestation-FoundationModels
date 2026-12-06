@@ -107,8 +107,9 @@ if __name__ == "__main__":
     p.add_argument("--time", default="4:00:00")
     p.add_argument("--cpus", type=int, default=8)
     p.add_argument("--gpu_mem", default=None)
+    p.add_argument("--name", default=None, help="Job and log name (default: the script name).")
     p.add_argument("script", nargs=argparse.REMAINDER, help="script.py [its arguments]")
     a = p.parse_args()
-    name = os.path.splitext(os.path.basename(a.script[0]))[0]
+    name = a.name or os.path.splitext(os.path.basename(a.script[0]))[0]
     submit(a.script, os.path.join(ARTIFACTS_DIR, "logs", f"{name}.log"), name, time=a.time, gpu=not a.cpu,
            gpu_mem=a.gpu_mem, cpus=a.cpus)

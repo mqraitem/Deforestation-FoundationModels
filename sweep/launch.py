@@ -48,6 +48,7 @@ RESOURCES = {
     "tsvit": (None, "24:00:00", None),
 }
 BRANCH_TIME = "24:00:00"
+EXTRA_TRAIN_ARGS = []  # passed to every train.py call (e.g. --val_every)
 
 
 def plan(stage, models, lrs, split, data_percentage, budgets=P.EPOCH_BUDGETS, seeds=P.STAGE1_SEEDS):
@@ -90,7 +91,7 @@ def submit_tree(model, lr, seed, budgets, split, dp, active, dry_run):
         if state != "todo":
             return state, job_id
         cmd = ["train.py", "--model", model, "--lr", f"{lr:g}", "--epochs", str(epochs), "--seed", str(seed),
-               "--split", split, "--data_percentage", f"{dp:g}", *extra]
+               "--split", split, "--data_percentage", f"{dp:g}", *EXTRA_TRAIN_ARGS, *extra]
         if dry_run:
             print(f"[dry-run] {name} hold={hold}: python {' '.join(cmd)}")
             return "submitted", f"<{name}>"
@@ -127,7 +128,10 @@ def main():
     p.add_argument("--split", default=P.SPLIT_SCHEME)
     p.add_argument("--data_percentage", type=float, default=1.0)
     p.add_argument("--dry_run", action="store_true")
+    p.add_argument("--val_every", type=int, default=1, help="train.py --val_every (long low-data runs).")
     args = p.parse_args()
+    if args.val_every > 1:
+        EXTRA_TRAIN_ARGS.extend(["--val_every", str(args.val_every)])
 
     os.chdir(REPO_ROOT)
     active = {} if args.dry_run else cluster.active_jobs()

@@ -39,8 +39,10 @@ def counts_at(hist, totals, k):
     return int(tp), int(fp), int(totals[1] - tp), int(totals[0] - fp)
 
 
-def run_dir(split_scheme, name, seed=None):
-    base = os.path.join(paths.ARTIFACTS_DIR, "baselines", split_scheme, name)
+def run_dir(split_scheme, name, seed=None, data_percentage=1.0):
+    """artifacts/baselines/<split>/<name>[/seed-<s>]; with less training data under datapct-<p>/."""
+    sub = [] if data_percentage == 1.0 else [f"datapct-{data_percentage:g}"]
+    base = os.path.join(paths.ARTIFACTS_DIR, "baselines", split_scheme, *sub, name)
     return base if seed is None else os.path.join(base, f"seed-{seed}")
 
 

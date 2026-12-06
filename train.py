@@ -74,6 +74,8 @@ def parse_args():
     p.add_argument("--device", default="cuda")
     p.add_argument("--wandb_project", default=None, help="Also log to this Weights & Biases project.")
     p.add_argument("--limit_batches", type=int, default=0, help="Smoke tests: stop each epoch after N batches.")
+    p.add_argument("--val_every", type=int, default=1,
+                   help="Validate every N epochs (always after the last one), e.g. for long low-data runs.")
     return p.parse_args()
 
 
@@ -156,13 +158,18 @@ def main():
             if step % 10 == 0:
                 print(f"Epoch: {epoch}, iteration: {step}, loss: {loss.item()}")
 
-        val, _ = evaluate(val_loader, model, device)
+        if (epoch + 1) % args.val_every and epoch < args.epochs - 1:
+            print(f"Epoch {epoch + 1}/{args.epochs}: train loss {loss_sum / max(n_seen, 1):.4f}")
+            val = None
+        else:
+            val, _ = evaluate(val_loader, model, device)
         row = {"epoch": epoch + 1, "lr": optimizer.param_groups[-1]["lr"], "train_loss": loss_sum / max(n_seen, 1),
-               **{f"val_{k}": v for k, v in val.items()}}
-        runs.append_metrics(metrics_csv, row)
-        print(f"Epoch {epoch + 1}/{args.epochs}: val Dice_change {val['Dice_change']:.4f}, val loss {val['loss']:.4f}")
-        if args.wandb_project:
-            wandb.log(row)
+               **{f"val_{k}": v for k, v in (val or {}).items()}}
+        if val is not None:
+            runs.append_metrics(metrics_csv, row)
+            print(f"Epoch {epoch + 1}/{args.epochs}: val Dice_change {val['Dice_change']:.4f}, val loss {val['loss']:.4f}")
+            if args.wandb_project:
+                wandb.log(row)
 
         if epoch < args.epochs - 1:
             if os.environ.get("SLURM_JOB_ID"):  # Slurm may preempt and requeue the job

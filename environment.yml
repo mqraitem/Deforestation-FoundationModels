@@ -20,6 +20,7 @@ dependencies:
   - tqdm
   - matplotlib
   - lightgbm=4.6         # lightgbm_baseline.py
+  - geopandas=1.0       # ecoregions.py (analysis)
   - pip:
       - einops
       - timm
