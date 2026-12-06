@@ -36,6 +36,7 @@ RESOURCES = {
     "prithvi_300m": ("48G", "48:00:00", "8.9"),
     "prithvi_300m_scratch": ("48G", "48:00:00", "8.9"),
     "prithvi_300m_prinorm": ("48G", "48:00:00", "8.9"),
+    "prithvi_100m_prinorm": ("32G", "36:00:00", "8.9"),
     "prithvi_300m_focal": ("48G", "48:00:00", "8.9"),
     "prithvi_300m_2x": ("48G", "48:00:00", "8.9"),
     "prithvi_300m_msdiff": ("48G", "48:00:00", "8.9"),

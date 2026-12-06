@@ -20,13 +20,15 @@ def main():
     p.add_argument("--split", default=P.SPLIT_SCHEME)
     p.add_argument("--data_percentage", type=float, default=1.0)
     p.add_argument("--models", nargs="+", default=None, choices=list(MODELS))
+    p.add_argument("--partial_grid", nargs="+", default=[], choices=list(MODELS),
+                   help="Models screened on fewer than all (lr, budget) settings: select among those screened.")
     args = p.parse_args()
 
     table = selection.collect(args.split, args.data_percentage)
     grid, selected = [], []
     for model in [m for m in MODELS if m in table and (not args.models or m in args.models)]:
         configs = table[model]
-        choice, rows = selection.select(configs)
+        choice, rows = selection.select(configs, require_full_grid=model not in args.partial_grid)
         fin = selection.finalists(configs)
         print(f"\n== {MODELS[model]['display']} ({model})"
               + ("" if selection.stage1_complete(configs) else "   [stage 1 incomplete]"))
@@ -43,7 +45,7 @@ def main():
                          "seeds": " ".join(map(str, sorted(seeds))), "mean": statistics.fmean(vals), "sd": sd,
                          "finalist": cfg in fin, "selected": cfg == choice})
         if choice is None:
-            if not selection.stage1_complete(configs):
+            if not selection.stage1_complete(configs) and model not in args.partial_grid:
                 print("   no selection yet: stage 1 incomplete")
             else:
                 pending = [f"lr {r['lr']:g} @ {r['epochs']} (seeds {r['seeds']})" for r in rows if not r["complete"]]
@@ -54,6 +56,7 @@ def main():
               "   (* selected, f finalist)")
         selected.append({"model": model, "display_name": MODELS[model]["display"], "lr": choice[0],
                          "epochs": choice[1], "val_mean": best["mean"], "val_sd": best["sd"],
+                         "settings_screened": sum(1 for c in configs.values() if 0 in c),
                          "val_seed_values": " ".join(f"{v:.6f}" for v in best["values"]),
                          "run_dirs": " ".join(os.path.relpath(d, paths.REPO_ROOT) for d in best["run_dirs"])})
 

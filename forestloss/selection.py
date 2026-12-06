@@ -41,8 +41,10 @@ def stage1_complete(configs):
     return len([c for c, s in configs.items() if P.STAGE1_SEEDS[0] in s]) == len(P.LEARNING_RATES) * len(P.EPOCH_BUDGETS)
 
 
-def select(configs):
-    """(selected (lr, epochs) or None if stage 1 or 2 is incomplete, rows for every finalist)."""
+def select(configs, require_full_grid=True):
+    """(selected (lr, epochs) or None if stage 1 or 2 is incomplete, rows for every finalist).
+    require_full_grid=False: stage 1 is whatever settings were screened (e.g. a Prithvi variant screened
+    on a few settings); the finalist rule is unchanged."""
     rows = []
     for cfg in finalists(configs):
         seeds = configs[cfg]
@@ -52,7 +54,7 @@ def select(configs):
                      "values": values, "complete": complete, "mean": statistics.fmean(values),
                      "sd": statistics.stdev(values) if len(values) > 1 else 0.0,
                      "run_dirs": [seeds[s][1]["run_dir"] for s in ALL_SEEDS if s in seeds]})
-    if not stage1_complete(configs) or not all(r["complete"] for r in rows):
+    if (require_full_grid and not stage1_complete(configs)) or not rows or not all(r["complete"] for r in rows):
         return None, rows
     best = max(rows, key=lambda r: (r["mean"], -r["sd"]))
     return (best["lr"], best["epochs"]), rows

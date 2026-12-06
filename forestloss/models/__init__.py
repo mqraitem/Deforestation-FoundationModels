@@ -87,6 +87,8 @@ MODELS = {
     # Track A screens: Prithvi-300M with one change each
     "prithvi_300m_prinorm": dict(display="Prithvi-300M (pretraining norm)", prithvi="300m", pretrained=True,
                                  batchnorm=False, build=_prithvi, norm="prithvi"),
+    "prithvi_100m_prinorm": dict(display="Prithvi-100M (pretraining norm)", prithvi="100m", pretrained=True,
+                                 batchnorm=False, build=_prithvi, norm="prithvi"),
     "prithvi_300m_focal": dict(display="Prithvi-300M (focal loss)", prithvi="300m", pretrained=True,
                                batchnorm=False, build=_prithvi, focal_gamma=2.0),
     "prithvi_300m_2x": dict(display="Prithvi-300M (2x resolution)", prithvi="300m", pretrained=True,
