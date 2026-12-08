@@ -182,15 +182,16 @@ class TemporallySharedBlock(nn.Module):
         if len(input.shape) == 4:
             return self.forward(input)
         b, t, c, h, w = input.shape
-        if self.pad_value is not None:
-            dummy = torch.zeros(input.shape, device=input.device).float()
-            self.out_shape = self.forward(dummy.view(b * t, c, h, w)).shape
         out = input.view(b * t, c, h, w)
         if self.pad_value is not None:
             pad_mask = (out == self.pad_value).all(dim=-1).all(dim=-1).all(dim=-1)
             if pad_mask.any():
-                temp = torch.ones(self.out_shape, device=input.device) * self.pad_value
-                temp[~pad_mask] = self.forward(out[~pad_mask])
+                # Padded frames are filled with pad_value. (The reference ran a dummy forward pass on
+                # zeros every call just to learn the output shape; the shape is taken from the real pass.)
+                valid = self.forward(out[~pad_mask])
+                temp = torch.full((b * t, *valid.shape[1:]), float(self.pad_value), device=input.device,
+                                  dtype=valid.dtype)
+                temp[~pad_mask] = valid
                 out = temp
             else:
                 out = self.forward(out)
@@ -434,7 +435,13 @@ class UTAE(nn.Module):
             dropout=dropout,
         )
         self.temporal_aggregator = TemporalAggregator(mode=agg_mode)
-        self.out_conv = ConvBlock(nkernels=[self.decoder_widths[0]] + out_conv, padding_mode=padding_mode)
+        # The reference applies BatchNorm + ReLU after every conv of out_conv, including the last one, i.e. to
+        # the class logits (harmless for many-class argmax; for two classes it clamps both logits at 0 and
+        # ties 12% of loss pixels). Here the last conv outputs raw logits.
+        self.out_conv = nn.Sequential(
+            ConvBlock(nkernels=[self.decoder_widths[0]] + out_conv[:-1], padding_mode=padding_mode),
+            nn.Conv2d(out_conv[-2], out_conv[-1], kernel_size=3, padding=1, padding_mode=padding_mode),
+        )
 
     def forward(self, input, batch_positions=None, return_att=False):
         # Repo input convention is (B, C, T, H, W); official U-TAE uses (B, T, C, H, W).

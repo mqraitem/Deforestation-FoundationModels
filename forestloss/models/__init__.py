@@ -62,7 +62,8 @@ def _prithvi(spec, num_frames, pretrained):
     size = spec["prithvi"]
     load = pretrained and spec["pretrained"]
     weights = os.path.join(paths.PRITHVI_WEIGHTS, PRITHVI_WEIGHT_FILES[size]) if load else None
-    return PrithviTemporalSeg(prithvi_config(size, num_frames), prithvi_ckpt_path=weights, n_classes=N_CLASSES)
+    return PrithviTemporalSeg(prithvi_config(size, num_frames), prithvi_ckpt_path=weights, n_classes=N_CLASSES,
+                              raw_bands=spec.get("raw_bands", True))
 
 
 def _prithvi_2x(spec, num_frames, pretrained):
@@ -101,6 +102,12 @@ MODELS = {
                                  batchnorm=False, build=_prithvi),
     "prithvi_100m_scratch": dict(display="Prithvi-100M (scratch)", prithvi="100m", pretrained=False,
                                  batchnorm=False, build=_prithvi),
+    # Ablation: no raw-band concatenation in the segmentation head (only upsampled ViT features)
+    "prithvi_300m_prinorm_noraw": dict(display="Prithvi-300M (pretraining norm, no raw bands)", prithvi="300m",
+                                       pretrained=True, batchnorm=False, build=_prithvi, norm="prithvi",
+                                       raw_bands=False),
+    "prithvi_300m_scratch_noraw": dict(display="Prithvi-300M (scratch, no raw bands)", prithvi="300m",
+                                       pretrained=False, batchnorm=False, build=_prithvi, raw_bands=False),
     # Spatio-temporal Transformer trained from scratch
     "tsvit": dict(display="TSViT", prithvi=None, pretrained=False, batchnorm=False, build=_tsvit),
     # Spatio-temporal CNNs

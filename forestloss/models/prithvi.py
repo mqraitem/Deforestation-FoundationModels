@@ -117,8 +117,12 @@ class PrithviBackbone(nn.Module):
 
 
 class PrithviTemporalSeg(nn.Module):
-    def __init__(self, prithvi_params: dict, prithvi_ckpt_path: str = None, n_classes: int = 2, n_layers: int = 2):
+    def __init__(self, prithvi_params: dict, prithvi_ckpt_path: str = None, n_classes: int = 2, n_layers: int = 2,
+                 raw_bands: bool = True):
+        """raw_bands: concatenate the normalized input bands to the upsampled ViT features before the fusion
+        head (default); False = ablation, the head sees only the ViT features."""
         super().__init__()
+        self.raw_bands = raw_bands
         prithvi_params = copy.deepcopy(prithvi_params)
         prithvi_params["coords_encoding"] = []  # no time/location inputs
         self.backbone = PrithviBackbone(prithvi_params, prithvi_ckpt_path)
@@ -133,11 +137,12 @@ class PrithviTemporalSeg(nn.Module):
             Conv3DTemporalSpatialBlock(embed_dim // 4, embed_dim // 8),
             Conv3DTemporalSpatialBlock(embed_dim // 8, embed_dim // 8),
         )
-        self.head = TemporalFusionHead(embed_dim // 8 + in_chans, n_classes, n_layers, num_frames=num_frames)
+        self.head = TemporalFusionHead(embed_dim // 8 + (in_chans if raw_bands else 0), n_classes, n_layers,
+                                       num_frames=num_frames)
 
     def forward(self, x):  # x: (B, C, T, H, W), normalized bands
         features = self.upscale_blocks(self.reshaper(self.backbone(x)))
-        return self.head(torch.cat([features, x], dim=1))
+        return self.head(torch.cat([features, x], dim=1) if self.raw_bands else features)
 
 
 class PrithviTemporalSeg2x(PrithviTemporalSeg):

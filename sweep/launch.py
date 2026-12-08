@@ -40,6 +40,8 @@ RESOURCES = {
     "prithvi_300m_focal": ("48G", "48:00:00", "8.9"),
     "prithvi_300m_2x": ("48G", "48:00:00", "8.9"),
     "prithvi_300m_msdiff": ("48G", "48:00:00", "8.9"),
+    "prithvi_300m_prinorm_noraw": ("48G", "48:00:00", "8.9"),
+    "prithvi_300m_scratch_noraw": ("48G", "48:00:00", "8.9"),
     "prithvi_100m": ("32G", "36:00:00", "8.9"),
     "prithvi_100m_scratch": ("32G", "36:00:00", "8.9"),
     "utae": ("32G", "36:00:00", None),
@@ -81,7 +83,8 @@ def submit_tree(model, lr, seed, budgets, split, dp, active, dry_run):
     branches = sorted(b for b in budgets if b != main)
 
     def status(epochs):
-        name = cluster.job_name(f"{model}_{runs.run_name(lr, epochs, seed)}")
+        tag = "" if dp == 1.0 else f"_dp{dp:g}"  # distinct names per data fraction (queued-job dedup)
+        name = cluster.job_name(f"{model}{tag}_{runs.run_name(lr, epochs, seed)}")
         if runs.is_finished(runs.run_dir(split, dp, model, lr, epochs, seed)):
             return name, "done", None
         return name, ("queued" if name in active else "todo"), active.get(name)
@@ -100,7 +103,8 @@ def submit_tree(model, lr, seed, budgets, split, dp, active, dry_run):
 
     todo = [b for b in branches if status(b)[1] == "todo"]
     main_state = status(main)[1]
-    if main_state == "todo" and not dry_run:
+    branch_queued = any(status(b)[1] == "queued" for b in branches)
+    if main_state == "todo" and not dry_run and not branch_queued:  # a queued branch may still need them
         for stale in glob.glob(os.path.join(snap_dir, "stable_ep*.pth")):  # from an earlier, dead main run
             print(f"removing stale snapshot {stale}")
             os.remove(stale)
