@@ -9,3 +9,7 @@ __pycache__/
 .DS_Store
 *.swp
 *~
+
+# Working notes kept locally, not versioned (official results: docs/results/)
+docs/next_steps_*.md
+docs/results_quick/
