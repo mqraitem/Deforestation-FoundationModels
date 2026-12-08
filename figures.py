@@ -277,7 +277,7 @@ def make_fig2(out_dir):
     svg.append(f'<text x="{ax0+aw/2:.1f}" y="{ay0+ah+38}" text-anchor="middle" font-family="{FONT}" font-size="11.5" fill="{AX_COL}">Recall</text>')
     svg.append(f'<text x="18" y="{ay0+ah/2:.1f}" text-anchor="middle" font-family="{FONT}" font-size="11.5" fill="{AX_COL}" transform="rotate(-90 18 {ay0+ah/2:.1f})">Precision</text>')
 
-    curves = [(PN, "Prithvi-300M (PN)", C_PN, 2.3, ""), (PN100, "Prithvi-100M (PN)", C_100, 1.9, ""),
+    curves = [(PN, "Prithvi-300M", C_PN, 2.3, ""), (PN100, "Prithvi-100M", C_100, 1.9, ""),
               (UTAE, "U-TAE", C_UTAE, 1.9, ""), (SCR, "Prithvi-300M (scratch)", C_SCR, 1.8, "5,3"),
               (LGB, "LightGBM", C_LGB, 1.8, ""), (DNBR, "dNBR (max drop)", C_SPEC, 1.6, "2,2")]
     for full, _, col, sw, dash in curves:
@@ -307,7 +307,7 @@ def make_fig2(out_dir):
         svg.append(f'<text x="{xx:.1f}" y="{by0+bh+17}" text-anchor="middle" font-family="{FONT}" font-size="10.5" fill="{AX_COL}">{tick:.1f}</text>')
     draw_axes_box(svg, bx0, by0, bw, bh)
     svg.append(f'<text x="{bx0+bw/2:.1f}" y="{by0+bh+38}" text-anchor="middle" font-family="{FONT}" font-size="11.5" fill="{AX_COL}">Test Pooled Dice (whiskers: ± seed sd)</text>')
-    bars = [(PN, "Prithvi-300M (PN)", C_PN), (PN100, "Prithvi-100M (PN)", C_100), (UTAE, "U-TAE", C_UTAE),
+    bars = [(PN, "Prithvi-300M", C_PN), (PN100, "Prithvi-100M", C_100), (UTAE, "U-TAE", C_UTAE),
             ("3D U-Net", "3D U-Net", C_CNN2), (SCR, "Prithvi-300M (scratch)", C_SCR),
             ("Prithvi-100M (scratch)", "Prithvi-100M (scratch)", C_SCR2), ("2D U-Net", "2D U-Net", C_CNN2),
             ("TSViT", "TSViT", C_TSVIT), (LGB, "LightGBM", C_LGB), (DNBR, "dNBR (max drop)", C_SPEC)]
@@ -345,7 +345,7 @@ def make_bar_fig(name, y_label, groups, y_max, y_ticks, out_dir, val_fmt="{:.2f}
         svg.append(f'<line x1="{x0-4}" y1="{yy:.1f}" x2="{x0}" y2="{yy:.1f}" stroke="{AX_COL}" stroke-width="1.0"/>')
         svg.append(f'<text x="{x0-8}" y="{yy+3.8:.1f}" text-anchor="end" font-family="{FONT}" font-size="11" fill="{AX_COL}">{y_fmt.format(tv)}</text>')
     svg.append(f'<text x="20" y="{y0+h/2:.1f}" text-anchor="middle" font-family="{FONT}" font-size="12" fill="{AX_COL}" transform="rotate(-90 20 {y0+h/2:.1f})">{esc(y_label)}</text>')
-    leg_items = leg_items or [("Prithvi-300M (PN)", C_PN), ("U-TAE", C_UTAE), ("Prithvi-300M (scratch)", C_SCR)]
+    leg_items = leg_items or [("Prithvi-300M", C_PN), ("U-TAE", C_UTAE), ("Prithvi-300M (scratch)", C_SCR)]
     widths = [142 if "PN" in l else (74 if "U-TAE" in l else (162 if "scratch" in l else 120)) for l, _ in leg_items]
     lx = x0 + (w - (sum(widths) - 10)) / 2.0
     for (lbl, col), lw in zip(leg_items, widths):
@@ -403,11 +403,10 @@ def make_fig3(out_dir):
                  0.70, [0.0, 0.2, 0.4, 0.6], out_dir,
                  x_note="RESOLVE 2017 biome × season of the after date, spatial_gap3_v2 test (3-seed mean)")
 
-    brown = [(b, idx(t.browning == b)) for b in ("<10%", "10–30%", "30–50%", ">50%", "Cloudy")]
+    brown = [(b, idx(t.browning == b)) for b in ("<10%", "10–30%", "30–50%", ">50%")]  # Cloudy tiles left out
     make_bar_fig("fig3b_browning", "Test Dice (tuned cutoff)",
                  strata_groups("3b", brown, three, rows, lambda n, loss: f"{n} tiles"), 0.70, [0.0, 0.2, 0.4, 0.6],
-                 out_dir, x_note=f"Share of clear background pixels with >0.1 NDVI drop (before → after); "
-                                 f"Cloudy: < {BROWN_MIN_CLEAR_PX:,} clear background px")
+                 out_dir, x_note="Share of clear background pixels with >0.1 NDVI drop (before → after)")
 
     moist = t.biome == "Moist forest"
     clouds = [(f"{c} cloud", idx(moist & (t.cloud == c))) for c in CLOUD_NAMES]
@@ -415,7 +414,7 @@ def make_fig3(out_dir):
                  strata_groups("3c", clouds, three + [DNBR], rows, lambda n, loss: f"{n} tiles ({loss/1000:,.0f}k px)"),
                  0.76, [0.0, 0.2, 0.4, 0.6], out_dir,
                  x_note=f"Mean 4-date Fmask cloud/shadow share on moist-forest test tiles ({int(moist.sum())} tiles)",
-                 leg_items=[("Prithvi-300M (PN)", C_PN), ("U-TAE", C_UTAE), ("Prithvi-300M (scratch)", C_SCR),
+                 leg_items=[("Prithvi-300M", C_PN), ("U-TAE", C_UTAE), ("Prithvi-300M (scratch)", C_SCR),
                             ("dNBR (max drop)", C_SPEC)])
     out = os.path.join(paths.tables_dir(P.SPLIT_SCHEME, 1.0), "figure_strata.csv")
     pd.DataFrame(rows).to_csv(out, index=False)
@@ -447,7 +446,7 @@ def make_fig3(out_dir):
 # ----------------------------------------------------------------------------- Fig 4
 def make_fig4(out_dir):
     pcts, fracs = [10, 20, 50, 100], [0.1, 0.2, 0.5, 1.0]
-    series = [(PN, "Prithvi-300M (PN)", C_PN, 2.4, "", "circle"), (UTAE, "U-TAE", C_UTAE, 2.0, "", "square"),
+    series = [(PN, "Prithvi-300M", C_PN, 2.4, "", "circle"), (UTAE, "U-TAE", C_UTAE, 2.0, "", "square"),
               (SCR, "Prithvi-300M (scratch)", C_SCR, 1.9, "5,3", "triangle"),
               (LGB, "LightGBM", C_LGB, 1.8, "2,2", "diamond")]
     data = {m[0]: [] for m in series}
@@ -494,7 +493,7 @@ def make_fig4(out_dir):
         svg.append(f'<polyline fill="none" stroke="{col}" stroke-width="{sw}"{d_attr} points="{pstr}"/>')
         for p, (v, sd) in zip(pcts, pts):
             xx, yy = lx_pos(p), ly_pos(v)
-            if sd > 0.003:
+            if sd > 0:
                 y1, y2 = ly_pos(v - sd), ly_pos(v + sd)
                 svg.append(f'<line x1="{xx:.1f}" y1="{y1:.1f}" x2="{xx:.1f}" y2="{y2:.1f}" stroke="{col}" stroke-width="1.3"/>')
                 svg.append(f'<line x1="{xx-3.5:.1f}" y1="{y1:.1f}" x2="{xx+3.5:.1f}" y2="{y1:.1f}" stroke="{col}" stroke-width="1.2"/>')
@@ -511,6 +510,7 @@ def make_fig4(out_dir):
         svg.append(f'<line x1="{xx}" y1="{yy-3.5}" x2="{xx+18}" y2="{yy-3.5}" stroke="{col}" stroke-width="{sw}"{d_attr}/>')
         marker(xx + 9, yy - 3.5, shp, col)
         svg.append(f'<text x="{xx+24}" y="{yy}" font-family="{FONT}" font-size="10.2" fill="{AX_COL}">{esc(short)}</text>')
+    svg.append(f'<text x="{ax0+12}" y="{ay0+14}" font-family="{FONT}" font-size="10" fill="#444444">Error bars: ± sd over 3 training seeds</text>')
     svg.append(f'<text x="{ax0+aw/2:.1f}" y="{ay0+ah+40}" text-anchor="middle" font-family="{FONT}" font-size="12" fill="{AX_COL}">Training Data Fraction (log scale)</text>')
     svg.append(f'<text x="20" y="{ay0+ah/2:.1f}" text-anchor="middle" font-family="{FONT}" font-size="12" fill="{AX_COL}" transform="rotate(-90 20 {ay0+ah/2:.1f})">Test Pooled Dice (tuned cutoff)</text>')
     svg.append("</svg>")
@@ -552,7 +552,7 @@ def make_fig5(out_dir):
     t = test_tiles()
     wanted = [tile for _, tiles, _ in GALLERY for tile in tiles]
     samples = {s["sample_id"]: s for s in get_samples("testing", P.SPLIT_SCHEME, 1.0) if s["sample_id"] in wanted}
-    models = [(PN, "Prithvi-300M (PN)"), (UTAE, "U-TAE"), (SCR, "Prithvi-300M (scratch)")]
+    models = [(PN, "Prithvi-300M"), (UTAE, "U-TAE"), (SCR, "Prithvi-300M (scratch)")]
     preds = {m: seed0_preds(m, wanted) for m, _ in models}
 
     x_start, sz, gap, row_h, cat_hdr_h, cat_sep_pad = 178, 126, 8, 134, 26, 14

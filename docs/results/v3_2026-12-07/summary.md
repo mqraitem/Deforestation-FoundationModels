@@ -16,7 +16,7 @@ To prevent spatial leakage, nearby chips (within ~20 km) are grouped into spatia
 
 ## 2. Main Results: Pretraining Drives the Gain
 
-We compare pretrained **Prithvi-EO V2** (100M and 300M) against identical randomly initialized ViTs (**Prithvi-scratch**), **TSViT**, spatio-temporal CNNs (**U-TAE**, **3D U-Net**, **2D U-Net**), per-pixel **LightGBM**, and spectral differencing (**dNBR**, **dNDVI**).
+We compare pretrained **Prithvi-EO V2** (100M and 300M, with inputs normalized by Prithvi's pretraining band statistics; see Section 6.1) against identical randomly initialized ViTs (**Prithvi-scratch**), **TSViT**, spatio-temporal CNNs (**U-TAE**, **3D U-Net**, **2D U-Net**), per-pixel **LightGBM**, and spectral differencing (**dNBR**, **dNDVI**).
 
 **Evaluation metrics.** Because forest loss accounts for only ~6.2% of pixels, overall pixel accuracy is uninformative; we evaluate on the loss class using three complementary metrics (excluding ignored `<10 px` components):
 
@@ -42,10 +42,8 @@ AP provides a **threshold-free** summary of how well each model ranks true clear
 
 | Model | Test Pooled Dice | Test Region-Avg | Test AP | Val Pooled Dice |
 |---|---:|---:|---:|---:|
-| **Prithvi-300M (pretraining norm)** | **0.531 ± 0.001** | **0.546 ± 0.002** | **0.559** | **0.622** |
-| Prithvi-300M (dataset norm) | 0.529 ± 0.007 | 0.542 ± 0.006 | 0.554 | 0.607 |
-| **Prithvi-100M (pretraining norm)** | **0.521 ± 0.001** | **0.542 ± 0.004** | **0.544** | **0.605** |
-| Prithvi-100M (dataset norm) | 0.513 ± 0.004 | 0.513 ± 0.006 | 0.532 | 0.591 |
+| **Prithvi-300M** | **0.531 ± 0.001** | **0.546 ± 0.002** | **0.559** | **0.622** |
+| **Prithvi-100M** | **0.521 ± 0.001** | **0.542 ± 0.004** | **0.544** | **0.605** |
 | U-TAE | 0.502 ± 0.005 | 0.504 ± 0.003 | 0.522 | 0.578 |
 | 3D U-Net | 0.481 ± 0.003 | 0.462 ± 0.005 | 0.503 | 0.563 |
 | Prithvi-300M (scratch) | 0.476 ± 0.001 | 0.443 ± 0.001 | 0.491 | 0.548 |
@@ -58,24 +56,9 @@ AP provides a **threshold-free** summary of how well each model ranks true clear
 ![Figure 2. Test PR curves and pooled Dice by model](fig2_benchmark_pr_ci.png)
 
 - **Pretraining drives the gain:** Trained from scratch, Prithvi (`0.475–0.476`) performs on par with a 2D U-Net (`0.473`) regardless of model size. Earth-observation pretraining adds `+0.055` (300M) and `+0.046` (100M) pooled Dice—and roughly `+0.10` region-averaged Dice—delivering consistent gains across both pooled accuracy and regional balance.
-- **Pretraining normalization (`PN`) unlocks both sizes:** Tropical forest chips are much darker than global HLS averages, so dataset-specific z-scoring shifts inputs away from the pretrained distribution. Using Prithvi's native band statistics reduces run-to-run variance on 300M (`±0.001` vs. `±0.007`) and lifts 100M by `+0.029` region-averaged Dice (`0.542` vs. `0.513`). With `PN`, **Prithvi-100M (`0.521` / `0.542`) comes close to 300M (`0.531` / `0.546`)** while remaining well ahead of every non-pretrained baseline.
-- **Strong margin over the best CNN:** `Prithvi-300M (PN)` outperforms the strongest spatio-temporal CNN (`U-TAE`) by `+0.029` pooled Dice, `+0.042` region-averaged Dice, and `+0.037` AP.
-- **Simple fine-tuning is enough:** Across 11 validation-only architectural and training follow-ups built on `Prithvi-300M (PN)` (LoRA, temporal change adapters, layer-wise LR decay, cloud attention, acquisition dates), plain `PN` fine-tuning matched or outperformed every variant within seed noise (`±0.003`; see [`prithvi_iter_2026-12-05`](../prithvi_iter_2026-12-05/summary.md)).
-
-### 2.1 Ablation: Raw-Band Skip Connection
-
-Prithvi's segmentation head concatenates the full-resolution input bands with the decoded ViT features. To check whether this shortcut accounts for any of Prithvi's advantage, we retrained `Prithvi-300M` (`PN` and `scratch`) without the raw-band skip.
-
-| Model | Test Pooled Dice | Recall of `10–24 px` clearings | Recall of `500+ px` clearings |
-|---|---:|---:|---:|
-| Prithvi-300M (PN) | 0.531 ± 0.001 | 0.432 | 0.902 |
-| Prithvi-300M (PN), no raw bands | 0.530 ± 0.001 | 0.402 | 0.894 |
-| Prithvi-300M (scratch) | 0.476 ± 0.001 | 0.508 | 0.919 |
-| Prithvi-300M (scratch), no raw bands | 0.403 ± 0.042 | 0.295 | 0.778 |
-
-- **Pretrained Prithvi relies on its encoder:** Removing the raw-band skip leaves overall Dice virtually unchanged (`0.531` → `0.530`), with only a modest recall dip on the smallest `10–24 px` clearings where full-resolution bands help sharpen sub-patch boundaries.
-- **Scratch ViT depends heavily on the skip:** Without raw bands, the randomly initialized ViT drops sharply across all clearing sizes (`0.476` → `0.403`) and trains much less stably across seeds.
-- **Takeaway:** Keeping the raw-band skip supports the scratch baseline rather than inflating pretrained Prithvi. Without it, the pretraining gain widens from `+0.055` to `+0.127` pooled Dice, meaning our headline comparison is conservative.
+- **The smaller model is nearly as strong:** **Prithvi-100M (`0.521` / `0.542`) comes close to 300M (`0.531` / `0.546`)** while remaining well ahead of every non-pretrained baseline.
+- **Strong margin over the best CNN:** `Prithvi-300M` outperforms the strongest spatio-temporal CNN (`U-TAE`) by `+0.029` pooled Dice, `+0.042` region-averaged Dice, and `+0.037` AP.
+- **Simple fine-tuning is enough:** Across 11 validation-only architectural and training follow-ups built on `Prithvi-300M` (LoRA, temporal change adapters, layer-wise LR decay, cloud attention, acquisition dates), plain `PN` fine-tuning matched or outperformed every variant within seed noise (`±0.003`; see [`prithvi_iter_2026-12-05`](../prithvi_iter_2026-12-05/summary.md)).
 
 ---
 
@@ -91,31 +74,31 @@ Pretraining improves accuracy across nearly every ecological regime: moist fores
 
 ![Figure 3b. Test Dice by background browning](fig3b_browning.png)
 
-Measuring background browning as the `before → after` NDVI drop on uncleared pixels explains both why Prithvi generalizes well and why dry-season dry forest is inherently difficult. Under **moderate browning (`10–30%` of background browned `>0.1` NDVI)**, Prithvi's lead widens to **`+0.103`** over scratch (`0.608` vs. `0.505`) and **`+0.050`** over U-TAE (`0.558`). At equal browning levels, Prithvi consistently produces the fewest false alarms on browned vegetation: `16` and `35` per 1,000 browned pixels in moist forest and dry-season dry forest, compared with `26` and `104` for U-TAE, `46` and `121` for scratch, and `143` and `196` for LightGBM. Only under **extreme browning (`>50%`, mostly dry-season dry forest)** do all models converge (`0.27–0.29`), because `62%` of uncleared canopy browns—nearly matching the `76%` browning rate of true clearings. (`Cloudy` tiles lack enough clear background pixels to measure NDVI browning.)
+Measuring background browning as the `before → after` NDVI drop on uncleared pixels explains both why Prithvi generalizes well and why dry-season dry forest is inherently difficult. Under **moderate browning (`10–30%` of background browned `>0.1` NDVI)**, Prithvi's lead widens to **`+0.103`** over scratch (`0.608` vs. `0.505`) and **`+0.050`** over U-TAE (`0.558`). At equal browning levels, Prithvi consistently produces the fewest false alarms on browned vegetation: `16` and `35` per 1,000 browned pixels in moist forest and dry-season dry forest, compared with `26` and `104` for U-TAE, `46` and `121` for scratch, and `143` and `196` for LightGBM. Only under **extreme browning (`>50%`, mostly dry-season dry forest)** do all models converge (`0.27–0.29`), because `62%` of uncleared canopy browns—nearly matching the `76%` browning rate of true clearings.
 
 ### 3.3 Cloud Contamination
 
 ![Figure 3c. Test Dice stratified by 4-date cloud cover in moist forest](fig3c_clouds.png)
 
-Cloud cover is a defining feature of tropical monitoring: test tiles average **`34%` cloud or shadow contamination** across the four dates. Because clear (`<10%`) tiles across the full dataset are concentrated in dry-season Chiquitano dry forest, Figure 3c restricts the cloud analysis to **moist-forest tiles** to isolate cloud effects cleanly. Under clear skies (`<10%`), a well-tuned CNN (`U-TAE`, `0.659`) slightly edges out `Prithvi-300M (PN)` (`0.646`). Once cloud cover exceeds `30%`, however, `U-TAE` and `scratch` drop noticeably (`0.06–0.12`), whereas `Prithvi-300M (PN)` holds steady (`0.636` at `30–50%` cloud) and maintains a clear advantage above `50%` cloud (`0.579` vs. `0.541` U-TAE, while `dNBR` drops to `0.109`). Within moist forest, resilience to persistent cloud cover is therefore a major driver of Prithvi's real-world advantage.
+Cloud cover is a defining feature of tropical monitoring: test tiles average **`34%` cloud or shadow contamination** across the four dates. Because clear (`<10%`) tiles across the full dataset are concentrated in dry-season Chiquitano dry forest, Figure 3c restricts the cloud analysis to **moist-forest tiles** to isolate cloud effects cleanly. Under clear skies (`<10%`), a well-tuned CNN (`U-TAE`, `0.659`) slightly edges out `Prithvi-300M` (`0.646`). Once cloud cover exceeds `30%`, however, `U-TAE` and `scratch` drop noticeably (`0.06–0.12`), whereas `Prithvi-300M` holds steady (`0.636` at `30–50%` cloud) and maintains a clear advantage above `50%` cloud (`0.579` vs. `0.541` U-TAE, while `dNBR` drops to `0.109`). Within moist forest, resilience to persistent cloud cover is therefore a major driver of Prithvi's real-world advantage.
 
 ### 3.4 Event Recall by Clearing Size
 
 ![Figure 3d. Event recall by clearing size at equal 50% pixel precision](fig3d_clearing_size.png)
 
-Evaluated at a common `50%` pixel precision, `Prithvi-300M (PN)` detects substantially more clearings (≥50% covered) in every size class—from small `10–24 px` clearings (`31%` vs. `25%` U-TAE and `21%` scratch) up to large `500+ px` clearings (`64%` vs. `55%` U-TAE and `45%` scratch). Randomly initialized Prithvi tracks at or below CNN performance across all sizes, and sub-hectare `10–24 px` clearings (~58% of all events) remain the hardest detection target for every method.
+Evaluated at a common `50%` pixel precision, `Prithvi-300M` detects substantially more clearings (≥50% covered) in every size class—from small `10–24 px` clearings (`31%` vs. `25%` U-TAE and `21%` scratch) up to large `500+ px` clearings (`64%` vs. `55%` U-TAE and `45%` scratch). Randomly initialized Prithvi tracks at or below CNN performance across all sizes, and sub-hectare `10–24 px` clearings (~58% of all events) remain the hardest detection target for every method.
 
 ### 3.5 Alert-Confidence Recall
 
 ![Figure 3e. Pixel recall by alert confidence](fig3e_alert_confidence.png)
 
-All models recall high-confidence alerts (`conf 4`) much better than lower-confidence alerts (`conf 2–3`): `0.65` vs. `0.46` for `Prithvi-300M (PN)` (`0.64` vs. `0.40` for `U-TAE`, `0.63` vs. `0.40` for `scratch`). Part of the remaining omission error thus reflects label ambiguity in lower-confidence alerts, where `Prithvi-300M (PN)` still retains a `+0.06` recall edge.
+All models recall high-confidence alerts (`conf 4`) much better than lower-confidence alerts (`conf 2–3`): `0.65` vs. `0.46` for `Prithvi-300M` (`0.64` vs. `0.40` for `U-TAE`, `0.63` vs. `0.40` for `scratch`). Part of the remaining omission error thus reflects label ambiguity in lower-confidence alerts, where `Prithvi-300M` still retains a `+0.06` recall edge.
 
 ### 3.6 Error Decomposition: Boundaries vs. Missed Clearings
 
 ![Figure 3f. Spatial error decomposition into boundary FPs and missed-event FNs](fig3f_error_decomposition.png)
 
-Relative to `U-TAE` and `Prithvi-300M (scratch)`, a larger share of `Prithvi-300M (PN)`'s false positives sit right along true clearing edges (`45%` within 2 pixels of loss vs. `40%` U-TAE and `34%` scratch), while fewer of its false negatives come from entirely missed events (`35%` vs. `43%` U-TAE). In other words, more of Prithvi's remaining errors are fine boundary disagreements rather than missed clearings.
+Relative to `U-TAE` and `Prithvi-300M (scratch)`, a larger share of `Prithvi-300M`'s false positives sit right along true clearing edges (`45%` within 2 pixels of loss vs. `40%` U-TAE and `34%` scratch), while fewer of its false negatives come from entirely missed events (`35%` vs. `43%` U-TAE). In other words, more of Prithvi's remaining errors are fine boundary disagreements rather than missed clearings.
 
 ### 3.7 Control Check: TSViT on Year-Crossing Dates
 
@@ -129,16 +112,16 @@ To test data efficiency, we retrained models on nested `10%`, `20%`, and `50%` s
 
 | Model | 10% Labels | 20% Labels | 50% Labels | 100% Labels |
 |---|---:|---:|---:|---:|
-| **Prithvi-300M (PN)** | **`0.441 ± 0.048`** | **`0.498 ± 0.002`** | **`0.516 ± 0.001`** | **`0.531 ± 0.001`** |
+| **Prithvi-300M** | **`0.441 ± 0.048`** | **`0.498 ± 0.002`** | **`0.516 ± 0.001`** | **`0.531 ± 0.001`** |
 | U-TAE | `0.421 ± 0.009` | `0.444 ± 0.001` | `0.485 ± 0.004` | `0.502 ± 0.005` |
 | Prithvi-300M (scratch) | `0.404 ± 0.003` | `0.422 ± 0.004` | `0.456 ± 0.001` | `0.476 ± 0.001` |
 | LightGBM (per pixel) | `0.371 ± 0.003` | `0.387 ± 0.002` | `0.387 ± 0.001` | `0.387 ± 0.002` |
 
 ![Figure 4. Label efficiency from 10% to 100% training data](fig4_label_efficiency.png)
 
-`Prithvi-300M (PN)` leads at every data fraction, and its advantage over `U-TAE` widens as labels become scarcer (`+0.029` at 100% → `+0.054` at 20%). Using just **20% of the training labels**, it matches a fully trained `U-TAE` (`0.498` vs. `0.502`), and at **50%** it clearly surpasses it (`0.516`). At 10% labels it still achieves the highest mean Dice (`0.441` vs. `0.421`), though run-to-run variance increases (`±0.048`) at that very small sample size.
+`Prithvi-300M` leads at every data fraction, and its advantage over `U-TAE` widens as labels become scarcer (`+0.029` at 100% → `+0.054` at 20%). Using just **20% of the training labels**, it matches a fully trained `U-TAE` (`0.498` vs. `0.502`), and at **50%** it clearly surpasses it (`0.516`). At 10% labels it still achieves the highest mean Dice (`0.441` vs. `0.421`), though run-to-run variance increases (`±0.048`) at that very small sample size.
 
-**Note on total area estimation:** Default `argmax` underestimates total test loss area (`0.86×` reference for `300M PN`), whereas the Dice-optimal cutoff overestimates it (`1.22×`). Selecting an **area-matched cutoff on validation** restores nearly unbiased test area (**`0.95×`** for `300M PN` and **`1.00×`** for `100M PN`, vs. `1.05×` for `U-TAE`) while preserving `0.521` test Dice for `300M PN`.
+**Note on total area estimation:** Default `argmax` underestimates total test loss area (`0.86×` reference for `Prithvi-300M`), whereas the Dice-optimal cutoff overestimates it (`1.22×`). Selecting an **area-matched cutoff on validation** restores nearly unbiased test area (**`0.95×`** for `Prithvi-300M` and **`1.00×`** for `Prithvi-100M`, vs. `1.05×` for `U-TAE`) while preserving `0.521` test Dice for `Prithvi-300M`.
 
 ---
 
@@ -148,16 +131,48 @@ Twelve representative `6.7 × 6.7 km` test chips (three per regime) in HLS false
 
 ![Figure 5. Qualitative comparison across four test regimes (three chips per regime)](fig5_qualitative_gallery.png)
 
-1. **Clear moist forest:** `Prithvi-300M (PN)` (`Dice 0.73–0.97`) delineates clearing boundaries cleanly, while `U-TAE` (`0.65–0.88`) and `scratch` (`0.62–0.82`) pick up more scattered false alarms along nearby pastures and roads.
-2. **Heavy wet-season cloud:** `Prithvi-300M (PN)` (`0.82–0.84`) consistently recovers clearings adjacent to or partially under dense clouds. `U-TAE` matches it on one chip (`0.83`) but drops to `0.54–0.62` on the others, while `scratch` (`0.05–0.47`) misses most of the loss.
-3. **Moderate seasonal browning:** As surrounding pasture dries, `Prithvi-300M (PN)` (`0.65–0.84`) isolates true clearings cleanly, whereas `U-TAE` (`0.58–0.76`) misses parts of clearing interiors and `scratch` (`0.43–0.59`) produces substantially more browning false alarms.
-4. **Dry-season dry forest (Chiquitano):** Uniform canopy browning makes true clearings hard to distinguish for every model (`Dice 0.00–0.11`). `Prithvi-300M (PN)` stays conservative and avoids widespread false alarms, whereas `U-TAE` and `scratch` over-predict across large browned patches.
+1. **Clear moist forest:** `Prithvi-300M` (`Dice 0.73–0.97`) delineates clearing boundaries cleanly, while `U-TAE` (`0.65–0.88`) and `scratch` (`0.62–0.82`) pick up more scattered false alarms along nearby pastures and roads.
+2. **Heavy wet-season cloud:** `Prithvi-300M` (`0.82–0.84`) consistently recovers clearings adjacent to or partially under dense clouds. `U-TAE` matches it on one chip (`0.83`) but drops to `0.54–0.62` on the others, while `scratch` (`0.05–0.47`) misses most of the loss.
+3. **Moderate seasonal browning:** As surrounding pasture dries, `Prithvi-300M` (`0.65–0.84`) isolates true clearings cleanly, whereas `U-TAE` (`0.58–0.76`) misses parts of clearing interiors and `scratch` (`0.43–0.59`) produces substantially more browning false alarms.
+4. **Dry-season dry forest (Chiquitano):** Uniform canopy browning makes true clearings hard to distinguish for every model (`Dice 0.00–0.11`). `Prithvi-300M` stays conservative and avoids widespread false alarms, whereas `U-TAE` and `scratch` over-predict across large browned patches.
 
 ---
 
-## 6. Takeaways
+## 6. Model Ablations
 
-- **Simple fine-tuning with pretraining normalization works best:** Matching Prithvi's pretraining band statistics and calibrating the cutoff on validation (for Dice or area) captures the full benefit of the foundation model—and makes the lighter `Prithvi-100M (PN)` a strong, practical alternative to 300M.
+### 6.1 Input Normalization
+
+All Prithvi results above normalize inputs with Prithvi's pretraining band statistics. We compare this with z-scoring by our own dataset's statistics.
+
+| Model | Test Pooled Dice | Test Region-Avg | Test AP |
+|---|---:|---:|---:|
+| Prithvi-300M, pretraining norm | 0.531 ± 0.001 | 0.546 ± 0.002 | 0.559 |
+| Prithvi-300M, dataset norm | 0.529 ± 0.007 | 0.542 ± 0.006 | 0.554 |
+| Prithvi-100M, pretraining norm | 0.521 ± 0.001 | 0.542 ± 0.004 | 0.544 |
+| Prithvi-100M, dataset norm | 0.513 ± 0.004 | 0.513 ± 0.006 | 0.532 |
+
+Tropical forest chips are much darker than global HLS averages, so dataset-specific z-scoring shifts inputs away from the pretrained distribution. Using Prithvi's native band statistics reduces run-to-run variance on 300M (`±0.001` vs. `±0.007`) and lifts 100M by `+0.029` region-averaged Dice (`0.542` vs. `0.513`).
+
+### 6.2 Raw-Band Skip Connection
+
+Prithvi's segmentation head concatenates the full-resolution input bands with the decoded ViT features. To check whether this shortcut accounts for any of Prithvi's advantage, we retrained `Prithvi-300M` (`PN` and `scratch`) without the raw-band skip.
+
+| Model | Test Pooled Dice | Recall of `10–24 px` clearings | Recall of `500+ px` clearings |
+|---|---:|---:|---:|
+| Prithvi-300M | 0.531 ± 0.001 | 0.432 | 0.902 |
+| Prithvi-300M, no raw bands | 0.530 ± 0.001 | 0.402 | 0.894 |
+| Prithvi-300M (scratch) | 0.476 ± 0.001 | 0.508 | 0.919 |
+| Prithvi-300M (scratch), no raw bands | 0.403 ± 0.042 | 0.295 | 0.778 |
+
+- **Pretrained Prithvi relies on its encoder:** Removing the raw-band skip leaves overall Dice virtually unchanged (`0.531` → `0.530`), with only a modest recall dip on the smallest `10–24 px` clearings where full-resolution bands help sharpen sub-patch boundaries.
+- **Scratch ViT depends heavily on the skip:** Without raw bands, the randomly initialized ViT drops sharply across all clearing sizes (`0.476` → `0.403`) and trains much less stably across seeds.
+- **Takeaway:** Keeping the raw-band skip supports the scratch baseline rather than inflating pretrained Prithvi. Without it, the pretraining gain widens from `+0.055` to `+0.127` pooled Dice, meaning our headline comparison is conservative.
+
+---
+
+## 7. Takeaways
+
+- **Simple fine-tuning with pretraining normalization works best:** Matching Prithvi's pretraining band statistics and calibrating the cutoff on validation (for Dice or area) captures the full benefit of the foundation model—and makes the lighter `Prithvi-100M` a strong, practical alternative to 300M.
 - **Pretraining pays off most under real-world operational conditions:** While a strong CNN can match Prithvi on cloud-free moist forest, pretraining provides clear, consistent gains under heavy cloud cover, moderate seasonal browning, cross-biome transfer, and limited labels (matching 100%-data U-TAE with 20% of the labels and beating it at 50%).
 - **The gain comes from pretraining itself, not architectural shortcuts:** Removing the raw-band skip leaves pretrained Prithvi unchanged while substantially hurting the scratch ViT.
 - **Key frontiers for 30 m optical monitoring:** Dry-season deciduous dry forests and sub-hectare (`10–24 px`) clearings remain the main open challenges where higher-resolution or radar (SAR) fusion is most likely to help.
