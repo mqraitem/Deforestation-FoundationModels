@@ -51,27 +51,33 @@ We compare pretrained **Prithvi-EO V2** (100M and 300M) against identical random
 
 Pretraining delivers consistent gains in moist forest (`0.610` vs. `0.569` U-TAE and `0.550` scratch), savannas (`+0.05–0.06`), flooded savannas (`+0.09–0.10`), and wet-season dry forest (`+0.172` over scratch). In **dry-season deciduous dry forest** (Chiquitano, R5), however, every model collapses (`0.21–0.30`), and pretraining's advantage disappears (`−0.084` vs. scratch, not significant; season interaction `−0.25`, 95% CI `[−0.43, −0.06]`).
 
-### 3.2 Seasonal Background Browning and Clouds
+### 3.2 Seasonal Background Browning
 
-![Figure 3b. Test Dice by background browning and cloud cover](fig3b_browning.png)
+![Figure 3b. Test Dice by background browning](fig3b_browning.png)
 
-Measuring background browning as the `before → after` NDVI drop on clear pixels `>2 px` from loss explains both the dry-forest failure and Prithvi's robustness. Under **moderate browning (`10–30%` of background browned `>0.1` NDVI)**, Prithvi's lead widens to **`+0.104`** over scratch (`0.608` vs. `0.505`), cutting browning false alarms in half (`16–35` per 1,000 browned pixels vs. `37–122` for scratch/U-TAE and `138–180` for LightGBM). Under **extreme browning (`>50%`, 82% dry forest)**, `62%` of uncleared background browns—nearly matching true clearings (`76%`)—which camouflages clearings and drops recall for every model. On **heavily clouded tiles** (`>50%` cloud), deep models remain strong (`0.582` for `300M PN` vs. `0.529` scratch and `0.07` for `dNBR`).
+Measuring background browning as the `before → after` NDVI drop on clear pixels `>2 px` from loss explains both the dry-forest failure and Prithvi's robustness. Under **moderate browning (`10–30%` of background browned `>0.1` NDVI)**, Prithvi's lead widens to **`+0.104`** over scratch (`0.608` vs. `0.505`), cutting browning false alarms in half (`16–35` per 1,000 browned pixels vs. `37–122` for scratch/U-TAE and `138–180` for LightGBM). Under **extreme browning (`>50%`, 82% dry forest)**, `62%` of uncleared background browns—nearly matching true clearings (`76%`)—which camouflages clearings and drops recall for every model. (The 104 `Cloudy` tiles lack enough clear background pixels to measure NDVI browning.)
 
-### 3.3 Event Recall by Clearing Size
+### 3.3 Cloud Contamination
 
-![Figure 3c. Event recall by clearing size at equal 50% pixel precision](fig3c_clearing_size.png)
+![Figure 3c. Test Dice stratified by 4-date cloud cover in moist forest](fig3c_clouds.png)
+
+Cloud cover is pervasive across the test set: tiles average **`34.3%` Fmask cloud/shadow contamination** across the four dates, **`34.5%` of tiles average `>50%` cloud**, and **`61.7%` have at least one date `>50%` cloudy**. Because clear (`<10%`) tiles across the whole test set are heavily skewed toward dry-season Chiquitano dry forest, Figure 3c stratifies **moist-forest tiles** (438 of 603 test tiles) to isolate the cloud effect cleanly. Under clear skies (`<10%`), `U-TAE` (`0.637`) nearly matches `Prithvi-300M (PN)` (`0.646`); once cloud cover exceeds 30%, `U-TAE` and `scratch` drop sharply (`−0.08` to `−0.09`), while `Prithvi-300M (PN)` holds steady (`0.638` at `30–50%` cloud, `+0.081` over U-TAE) and remains strong even above `50%` cloud (`0.579`, where `dNBR` collapses to `0.109`).
+
+### 3.4 Event Recall by Clearing Size
+
+![Figure 3d. Event recall by clearing size at equal 50% pixel precision](fig3d_clearing_size.png)
 
 Evaluated at a common 50% pixel precision, `Prithvi-300M (PN)` detects substantially more clearings (≥50% covered) in every size bin—from small `10–24 px` clearings (`31%` vs. `21%` for U-TAE and scratch) to large `500+ px` clearings (`64%` vs. `52%` U-TAE and `45%` scratch). Randomly initialized Prithvi stays at or below CNN level across all sizes, and small `10–24 px` clearings (~58% of all events) remain the main detection bottleneck for every method.
 
-### 3.4 Alert-Confidence Recall
+### 3.5 Alert-Confidence Recall
 
-![Figure 3d. Pixel recall by alert confidence](fig3d_alert_confidence.png)
+![Figure 3e. Pixel recall by alert confidence](fig3e_alert_confidence.png)
 
 All models recall high-confidence alerts (`conf 4`) substantially better than lower-confidence alerts (`conf 2–3`): `0.65` vs. `0.46` for `Prithvi-300M (PN)` (`0.65` vs. `0.41` for `U-TAE`, `0.63` vs. `0.40` for `scratch`). Part of the remaining omission error tracks label uncertainty in lower-confidence alerts, where `Prithvi-300M (PN)` still holds a `+0.05–0.06` recall edge.
 
-### 3.5 Error Decomposition: Boundaries vs. Missed Clearings
+### 3.6 Error Decomposition: Boundaries vs. Missed Clearings
 
-![Figure 3e. Spatial error decomposition into boundary FPs and missed-event FNs](fig3e_error_decomposition.png)
+![Figure 3f. Spatial error decomposition into boundary FPs and missed-event FNs](fig3f_error_decomposition.png)
 
 Compared with `U-TAE` and `Prithvi-300M (scratch)`, a larger share of `Prithvi-300M (PN)`'s false positives sit directly along clearing edges (`44–45%` within 2 pixels of true loss vs. `38%` U-TAE and `34%` scratch), while fewer of its false negatives belong to entirely missed clearings (`35%` vs. `45%` U-TAE). In other words, more of Prithvi's remaining errors are delineation disagreements rather than missed events.
 
