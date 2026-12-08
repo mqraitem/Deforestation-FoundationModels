@@ -63,15 +63,21 @@ Measuring background browning as the `before → after` NDVI drop on clear pixel
 
 Evaluated at a common 50% pixel precision, `Prithvi-300M (PN)` detects substantially more clearings (≥50% covered) in every size bin—from small `10–24 px` clearings (`31%` vs. `21%` for U-TAE and scratch) to large `500+ px` clearings (`64%` vs. `52%` U-TAE and `45%` scratch). Randomly initialized Prithvi stays at or below CNN level across all sizes, and small `10–24 px` clearings (~58% of all events) remain the main detection bottleneck for every method.
 
-### 3.4 Alert Confidence and Error Decomposition
+### 3.4 Alert-Confidence Recall
 
-![Figure 3d. Alert confidence recall and error decomposition](fig3d_error_types.png)
+![Figure 3d. Pixel recall by alert confidence](fig3d_alert_confidence.png)
 
-All models recall high-confidence alerts (`conf 4`) much better than lower-confidence ones (`conf 2–3`: `0.65` vs. `0.46` for `300M PN`). Compared with U-TAE and scratch ViTs, a larger share of Prithvi's false positives lie directly along clearing edges (`44–45%` within 2 pixels of true loss vs. `38%` U-TAE and `34%` scratch), while fewer of its false negatives belong to entirely missed clearings (`35%` vs. `45%` U-TAE)—indicating that more of Prithvi's remaining errors are boundary disagreements rather than missed events.
+All models recall high-confidence alerts (`conf 4`) substantially better than lower-confidence alerts (`conf 2–3`): `0.65` vs. `0.46` for `Prithvi-300M (PN)` (`0.65` vs. `0.41` for `U-TAE`, `0.63` vs. `0.40` for `scratch`). Part of the remaining omission error tracks label uncertainty in lower-confidence alerts, where `Prithvi-300M (PN)` still holds a `+0.05–0.06` recall edge.
+
+### 3.5 Error Decomposition: Boundaries vs. Missed Clearings
+
+![Figure 3e. Spatial error decomposition into boundary FPs and missed-event FNs](fig3e_error_decomposition.png)
+
+Compared with `U-TAE` and `Prithvi-300M (scratch)`, a larger share of `Prithvi-300M (PN)`'s false positives sit directly along clearing edges (`44–45%` within 2 pixels of true loss vs. `38%` U-TAE and `34%` scratch), while fewer of its false negatives belong to entirely missed clearings (`35%` vs. `45%` U-TAE). In other words, more of Prithvi's remaining errors are delineation disagreements rather than missed events.
 
 ---
 
-## 4. Label Efficiency & Area Estimation
+## 4. Label Efficiency
 
 We trained models on nested `10%`, `20%`, `50%`, and `100%` training subsets (equal optimizer steps) and evaluated all of them on the full test set.
 
@@ -82,10 +88,11 @@ We trained models on nested `10%`, `20%`, `50%`, and `100%` training subsets (eq
 | Prithvi-300M (scratch) | `0.424 ± 0.002` | `0.440 ± 0.004` | `0.459 ± 0.001` | `0.476 ± 0.001` |
 | LightGBM (per pixel) | `0.371 ± 0.002` | `0.388 ± 0.002` | `0.389 ± 0.001` | `0.388 ± 0.001` |
 
-![Figure 4. Label efficiency and tile-level area estimation](fig4_label_efficiency_area.png)
+![Figure 4. Label efficiency from 10% to 100% training data](fig4_label_efficiency.png)
 
-- **~5× label savings:** With just **20% of the training data**, `Prithvi-300M (PN)` (`0.498` pooled / `0.506` reg-avg) already outperforms `U-TAE` trained on **100%** (`0.490` / `0.487`). At 10%, the fixed schedule leaves only ~30 warmup steps, making 300M noisy across seeds (`±0.030`, tying U-TAE).
-- **Area estimation depends on the cutoff:** Default `argmax` underestimates total test loss area (`0.86×` for `300M PN`), while the Dice-optimal cutoff improves tile-level fit (`R² = 0.53` vs. `0.43` U-TAE) but overestimates total area (`1.22×`). Picking an **area-matched cutoff on validation** restores nearly unbiased test area (**`0.95×`** for `300M PN`, **`1.00×`** for `100M PN`, vs. `1.12×` for U-TAE) while keeping `0.521` test Dice.
+With just **20% of the training data**, `Prithvi-300M (PN)` (`0.498` pooled / `0.506` reg-avg) already outperforms `U-TAE` trained on **100%** (`0.490` / `0.487`), and at 50% it is within `0.012` of its full-data score. Only at 10% does 300M become noisy (`±0.030`, tying U-TAE), likely because the fixed schedule leaves ~30 warmup steps.
+
+**Note on total area estimation:** Default `argmax` underestimates test loss area (`0.86×` reference for `300M PN`, `R² = 0.40`), whereas the Dice-optimal cutoff improves per-tile fit (`R² = 0.53` vs. `0.43` U-TAE) but overestimates total area (`1.22×`). Selecting an **area-matched cutoff on validation** restores nearly unbiased test area (**`0.95×`** for `300M PN`, **`1.00×`** for `100M PN`, vs. `1.12×` for `U-TAE`) while keeping `0.521` test Dice.
 
 ---
 
