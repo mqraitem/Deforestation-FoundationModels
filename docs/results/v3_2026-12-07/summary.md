@@ -126,14 +126,14 @@ With just **20% of the training data**, `Prithvi-300M (PN)` (`0.498` pooled / `0
 
 ## 5. Visual Examples
 
-Four representative `6.7 × 6.7 km` test chips in HLS false color (`SWIR1–NIR–Red`: forest = green, bare/clearing = pink, cloud = white), with seed-0 predictions at validation-tuned cutoffs:
+Twelve representative `6.7 × 6.7 km` test chips (three per regime, separated by horizontal dividers) in HLS false color (`SWIR1–NIR–Red`: forest = green, bare/clearing = pink, cloud = white), with seed-0 predictions at validation-tuned cutoffs:
 
-![Figure 5. Qualitative comparison across four test regimes](fig5_qualitative_gallery.png)
+![Figure 5. Qualitative comparison across four test regimes (three chips per regime)](fig5_qualitative_gallery.png)
 
-1. **Clear moist forest (`r219_c303`):** `Prithvi-300M (PN)` cleanly outlines the clearing (`Dice 0.97`), while `U-TAE` (`0.79`) and `scratch` (`0.62`) scatter false alarms across nearby pastures.
-2. **Heavy wet-season cloud (`r196_c143`, 65% cloud / 80% on `after`):** `Prithvi-300M (PN)` (`0.83`) recovers the clearing beside dense clouds where `U-TAE` (`0.63`) misses half and `scratch` (`0.12`) fails.
-3. **Moderate seasonal browning (`r217_c311`, 32% browned):** As surrounding pasture browns in `After`, `Prithvi-300M (PN)` (`0.79`) isolates the true clearings while `U-TAE` (`0.54`) and `scratch` (`0.56`) miss half the main clearing and add false positives.
-4. **Dry-season dry forest (`r032_c342`, Chiquitano, 71% browned):** Uniform canopy browning defeats every model (`Dice 0.03–0.07`). `U-TAE` and `scratch` flood most of the chip with false alarms (`>32k` FP); `Prithvi-300M (PN)` avoids widespread false alarms (`1.9k` FP) but still misses the camouflaged clearing.
+1. **Clear moist forest (`r219_c303`, `r253_c371`, `r139_c204`):** `Prithvi-300M (PN)` (`Dice 0.74–0.97`) delineates clearings cleanly across R0, R3, and R5, whereas `U-TAE` and `scratch` scatter false alarms across nearby pastures and roads.
+2. **Heavy wet-season cloud (`r196_c143`, `r431_c305`, `r292_c435`; 59–67% mean cloud):** `Prithvi-300M (PN)` (`0.82–0.84`) reliably recovers clearings adjacent to or under dense clouds—including `r431_c305` (88% cloud on `after`), where `U-TAE` (`0.00`) and `scratch` (`0.05`) miss the clearing entirely.
+3. **Moderate seasonal browning (`r217_c311`, `r221_c310`, `r142_c068`; 25–32% browned):** As surrounding pasture dries in `After`, `Prithvi-300M (PN)` (`0.66–0.85`) isolates true clearings while `scratch` and `U-TAE` miss clearing cores and produce heavier browning false alarms.
+4. **Dry-season dry forest (`r032_c342`, `r030_c325`, `r031_c334`; Chiquitano, 71–98% browned):** Uniform dry-season canopy browning defeats every model (`Dice 0.00–0.19`). `U-TAE` and `scratch` often flood large parts of the chip with browning false alarms (e.g., `r032_c342`, `r030_c325`), whereas `Prithvi-300M (PN)` avoids widespread hallucination but still misses camouflaged clearings.
 
 ---
 
