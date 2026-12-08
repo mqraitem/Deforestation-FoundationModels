@@ -176,3 +176,15 @@ Prithvi's segmentation head concatenates the full-resolution input bands with th
 - **Pretraining pays off most under real-world operational conditions:** While a strong CNN can match Prithvi on cloud-free moist forest, pretraining provides clear, consistent gains under heavy cloud cover, moderate seasonal browning, cross-biome transfer, and limited labels (matching 100%-data U-TAE with 20% of the labels and beating it at 50%).
 - **The gain comes from pretraining itself, not architectural shortcuts:** Removing the raw-band skip leaves pretrained Prithvi unchanged while substantially hurting the scratch ViT.
 - **Key frontiers for 30 m optical monitoring:** Dry-season deciduous dry forests and sub-hectare (`10–24 px`) clearings remain the main open challenges where higher-resolution or radar (SAR) fusion is most likely to help.
+
+---
+
+## 7. Scope Note: Why This Is Short-Window Delineation, Not Near-Real-Time Alerting
+
+Although the reference masks are built from 30-day deforestation alerts, this benchmark measures **retrospective short-window delineation** rather than operational **near-real-time (NRT) alerting**. Three intuitive differences separate the two:
+
+1. **The model sees an `after` image:** Every chip includes a post-window frame taken a median of **25 days** after the second `during` date (median **60 days** from `before` to `after`, up to 145 days). True NRT alerting must flag a clearing on the latest arriving overpass without waiting weeks for a cloud-free confirmation image.
+2. **Chips are pre-selected around known alerts:** Almost every chip (`96.9%`) contains active forest loss within its curated 30-day window. Wall-to-wall NRT monitoring, by contrast, scans continuous regions where the vast majority of space-time windows are intact forest, placing much tighter constraints on false alarms.
+3. **Outline accuracy vs. detection latency:** We evaluate how accurately models map *where* clearing occurred once the four-date sequence is complete (Dice and AP), rather than *how fast* an online system triggers its first alert as new optical and radar (SAR) scenes arrive.
+
+Treating the task cleanly as short-window delineation isolates how well Earth-observation foundation models cope with tropical clouds, seasonal browning, and small clearings—a direct foundation for future causal, streaming NRT systems.
