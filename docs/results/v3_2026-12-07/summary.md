@@ -1,6 +1,6 @@
 # Short-Window Tropical Forest-Loss Mapping with Earth-Observation Foundation Models
 
-*`v3` benchmark report (2026-12-07; numbers updated 2026-12-08 after the codebase audit, see [`decisions_2026-12-07`](../../audits/decisions_2026-12-07.md) and Section 7) · South America (`spatial_gap3_v2`) · 3 seeds per model*
+*`v3` benchmark report (2026-12-07; numbers updated 2026-12-08 after the codebase audit, see the [audit response](../../audits/response_2026-12-08.md)) · South America (`spatial_gap3_v2`) · 3 seeds per model*
 
 *Figures are generated from the result tables by [`figures.py`](../../../figures.py) (`python figures.py`); the values behind Figures 3a–c are saved to `artifacts/tables/spatial_gap3_v2/datapct-1/figure_strata.csv`.*
 
@@ -59,7 +59,7 @@ This provides a **threshold-free** summary of how well a model ranks true cleari
 | LightGBM (per pixel) | 0.387 ± 0.002 | 0.358 ± 0.002 | 0.371 | 0.455 |
 | dNBR (max drop) | 0.219 | 0.202 | 0.101 | 0.272 |
 
-*Test AP and validation Dice are seed means. Changes from the 2026-12-07 version: U-TAE was retrained with a corrected output head (Section 7, C1); LightGBM and the spectral baselines were rerun after a reflectance fix (`≤ 0.002`); region-averaged Dice now assigns each tile to its own region.*
+*Test AP and validation Dice are seed means. Changes from the 2026-12-07 version: U-TAE was retrained with a corrected output head (audit item C1); LightGBM and the spectral baselines were rerun after a reflectance fix (`≤ 0.002`); region-averaged Dice now assigns each tile to its own region.*
 
 ![Figure 2. Test PR curves and pooled Dice by model](fig2_benchmark_pr_ci.png)
 
@@ -95,7 +95,7 @@ Prithvi's segmentation head concatenates the raw input bands with the upsampled 
 
 Pretraining delivers consistent gains in moist forest (`0.610` vs. `0.580` U-TAE and `0.550` scratch; 440 tiles), savannas (`+0.04` over U-TAE, `+0.06` over scratch), flooded savannas (`+0.05` / `+0.10`; only 16 tiles), and wet-season dry forest (`0.437` vs. `0.388` U-TAE and `0.265` scratch). In **dry-season deciduous dry forest** (Chiquitano, R5; 46 tiles), however, every model collapses (`0.21–0.30`), and pretraining's advantage disappears (`0.213` vs. `0.244` U-TAE and `0.298` scratch). The pretrained-minus-scratch gap thus swings by `−0.26` from wet to dry season in dry forest (`+0.172` → `−0.085`; seed-mean point estimates on small strata).
 
-*Season is the season of the `after` date (Section 7); 37% of test tiles span a season change between `before` and `after`.*
+*Season is the season of the `after` date; 37% of test tiles span a season change between `before` and `after`.*
 
 ### 3.2 Seasonal Background Browning
 
@@ -109,7 +109,7 @@ Measuring background browning as the `before → after` NDVI drop on clear pixel
 
 Cloud cover is pervasive across the test set: tiles average **`34.3%` Fmask cloud/shadow contamination** across the four dates, **`34.5%` of tiles average `>50%` cloud**, and **`61.7%` have at least one date `>50%` cloudy**. Because clear (`<10%`) tiles across the whole test set are heavily skewed toward dry-season Chiquitano dry forest, Figure 3c stratifies **moist-forest tiles** (440 of 603 test tiles) to isolate the cloud effect cleanly. Under clear skies (`<10%`), `U-TAE` (`0.659`) slightly outperforms `Prithvi-300M (PN)` (`0.646`); once cloud cover exceeds 30%, `U-TAE` and `scratch` drop (`−0.08` and `−0.06` at `30–50%` cloud, `−0.12` and `−0.09` above `50%`), while `Prithvi-300M (PN)` holds steady (`0.636` at `30–50%` cloud, `+0.056` over U-TAE) and remains strong even above `50%` cloud (`0.579` vs. `0.541` U-TAE, where `dNBR` collapses to `0.109`). Pretraining's advantage over the best CNN is therefore a cloud-robustness advantage: it vanishes on clear moist-forest scenes.
 
-*Neural models receive unmasked imagery (clouds included), whereas LightGBM and the spectral baselines mask Fmask cloud/shadow pixels (Section 7).*
+*Neural models receive unmasked imagery (clouds included), whereas LightGBM and the spectral baselines mask Fmask cloud/shadow pixels.*
 
 ### 3.4 Event Recall by Clearing Size
 
@@ -175,23 +175,3 @@ Twelve representative `6.7 × 6.7 km` test chips (three per regime, separated by
 - **Pretraining buys robustness and label efficiency:** The biggest gains appear in cloudy scenes (on clear moist-forest scenes the best CNN catches up), moderately browning landscapes, and low-label regimes (50% labels beating, and 20% matching, the best fully trained CNN).
 - **Pretraining, not the architecture's raw-band shortcut, carries the result:** removing the raw-band skip leaves pretrained Prithvi unchanged but breaks the scratch ViT.
 - **Two physical limits remain at 30 m optical resolution:** dry-season deciduous / fire-season browning in dry forests, and sub-hectare (`10–24 px`) clearings.
-
----
-
-## 7. Methods Notes & Limitations
-
-Changes and caveats from the 2026-12-07 codebase audit ([`codebase_audit_2026-12-07`](../../audits/codebase_audit_2026-12-07.md), [`decisions_2026-12-07`](../../audits/decisions_2026-12-07.md)):
-
-- **U-TAE output head (C1).** The reference U-TAE ends in `BatchNorm2d → ReLU` on the class logits, designed for many-class argmax; with two classes it clamped 12% of test loss pixels to a tied score, incompatible with a tuned cutoff. We replaced it with a plain final convolution and reran the full U-TAE sweep and label-efficiency curve. U-TAE improved from `0.490` to `0.502` test Dice; its selected setting changed from `1e-3 @ 10` to `3e-4 @ 25` epochs (the top two learning rates at 100% were within seed noise, `0.566` vs. `0.564` validation Dice).
-- **Duplicate `during` dates (M2).** 579 tiles (~10%) have both `during` images from the same overpass. The sample lists, with file order, are exported to `split/` as the source of truth.
-- **Two-stage selection (M3).** Hyperparameters are selected at the default cutoff; all reported thresholded results use the validation-tuned cutoff of the selected runs. Exceptions by design: threshold-free AP and PR curves, the equal-precision clearing-size comparison (Section 3.4), and the area-matched cutoff (Section 4).
-- **3D U-Net (M5).** Dropout is applied to the per-class logits, as in the reference architecture; kept unchanged.
-- **TSViT (M6).** Kept as published: day-of-year time encoding (13% of validation/test tiles cross New Year; Section 3.7) and `16 × 16` patches.
-- **Label efficiency (M7).** Replaces the earlier equal-optimizer-step schedule with the per-fraction epoch selection of Section 4. Subsets vary label density within training clusters, not geographic coverage.
-- **Ignored small clearings (M8).** Components `<10 px` are treated as label noise (excluded from scoring); "near loss" in the error decomposition is measured relative to clearings `≥ 10 px`.
-- **Clouds (M11a).** Neural models receive the six HLS bands without a cloud mask (normalization statistics include cloudy pixels; nodata is set to the band mean); LightGBM and spectral baselines mask Fmask cloud/shadow pixels.
-- **Season (M11c).** Season is assigned from the `after` date; 37% of test tiles (46% of test loss pixels) span a season change between `before` and `after`.
-- **Ecoregions (M11b).** Tiles whose centroid falls outside every RESOLVE polygon (11 coastal tiles) now take the nearest ecoregion.
-- **Reflectance (M1).** Pixels with a negative reflectance in any band are left unscored by spectral differencing and given missing features in LightGBM; both baselines were rerun (`≤ 0.002` Dice change).
-- **Uncertainty (M10).** Bootstrap intervals and *p*-values were dropped; `±` is the seed standard deviation throughout.
-- **Split gap.** The splits are separated by at least three empty grid cells (`≥ 25.4 km` centre to centre; east–west cell size shrinks from `6.7 km` at the equator to `6.3 km` at 20° S).
