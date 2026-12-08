@@ -20,16 +20,25 @@ We compare pretrained **Prithvi-EO V2** (100M and 300M) against identical random
 
 **Evaluation metrics.** Because forest loss is rare (~6.2% of pixels), overall pixel accuracy is uninformative; we evaluate on the loss class using three complementary measures (excluding ignored `<10 px` components):
 
-- **Loss Dice (F1) — Pooled and Region-Averaged:** Summing true positives (TP), false positives (FP), and false negatives (FN) over pixels gives
+**Loss Dice (F1) — Pooled and Region-Averaged.** Summing true positives (TP), false positives (FP), and false negatives (FN) over valid pixels gives:
 
-  ```math
-  \text{Dice} = \frac{2\,\text{TP}}{2\,\text{TP} + \text{FP} + \text{FN}} = \frac{2 \cdot \text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}}
-  ```
+$$
+\text{Dice} = \frac{2\,\text{TP}}{2\,\text{TP} + \text{FP} + \text{FN}} = \frac{2 \cdot \text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}}
+$$
 
-  which balances false alarms and missed clearings without giving credit for trivial background pixels. **Pooled Dice** sums TP, FP, and FN across all 603 test tiles (weighting regions by deforested area); **Region-Avg Dice** computes pooled Dice inside each of the 6 regions `R0–R5` and averages them equally so smaller regions carry the same weight as major hotspots.
-- **Validation-tuned cutoff** ($`t^*`$): Each model produces a continuous per-pixel score $`s`$ (for neural networks, $`s = \text{logit}_{\text{loss}} - \text{logit}_{\text{no-loss}}`$). Rather than relying on an arbitrary default cutoff ($`s \ge 0`$), we pick the threshold $`t^*`$ that maximizes pooled Dice **strictly on validation**, then apply that fixed $`t^*`$ once to test. This puts all deep and non-DL models on the same footing.
-- **Average Precision (AP):** Sweeping the cutoff from high to low traces the Precision–Recall curve, and $`\text{AP} = \sum_k (R_k - R_{k-1})\,P_k`$ measures the area under it—a **threshold-free** summary of how well a model ranks true clearing pixels above background across every operating point.
-- **Uncertainty:** Model means and `±` spreads are reported over 3 training seeds. To account for spatial autocorrelation when comparing two models, 95% confidence intervals and $`p`$-values use a **paired cluster bootstrap** ($`B = 4{,}000`$) resampling the **161 spatially independent test clusters** with replacement.
+Dice balances false alarms and missed clearings without giving credit for trivial background pixels. **Pooled Dice** sums TP, FP, and FN across all 603 test tiles (weighting regions by deforested area); **Region-Avg Dice** computes pooled Dice inside each of the 6 regions `R0–R5` and averages them equally so smaller regions carry the same weight as major hotspots.
+
+**Validation-tuned cutoff (`t*`).** Each model outputs a continuous per-pixel score *s* (for neural networks, *s* = logit(loss) − logit(no-loss)). Rather than using an arbitrary default cutoff (*s* ≥ 0), we pick the threshold `t*` that maximizes pooled Dice **strictly on validation**, then apply that fixed `t*` once to test. This puts all deep and non-DL models on the same footing.
+
+**Average Precision (AP).** Sweeping the cutoff from high to low traces the Precision–Recall curve, and AP is the area under it:
+
+$$
+\text{AP} = \sum_k (R_k - R_{k-1})\,P_k
+$$
+
+This provides a **threshold-free** summary of how well a model ranks true clearing pixels above background across every operating point.
+
+**Uncertainty.** Model means and `±` spreads are reported over 3 training seeds. To account for spatial autocorrelation when comparing two models, 95% confidence intervals and *p*-values use a **paired cluster bootstrap** (*B* = 4,000) resampling the **161 spatially independent test clusters** with replacement.
 
 | Model | Test Pooled Dice | Test Region-Avg | Test AP | Val Pooled Dice | Gap vs. `300M PN` (95% CI) |
 |---|---:|---:|---:|---:|---:|
