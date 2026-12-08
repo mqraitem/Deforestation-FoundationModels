@@ -19,9 +19,11 @@ EDGES = np.round(np.arange(0.0, 1.0 + 1e-9, 0.001), 3)  # candidate probability 
 
 
 def _nd(a, b):
+    """Normalized difference; missing where a band is negative (atmospheric over-correction) or a + b == 0,
+    which would give values outside [-1, 1]."""
     with np.errstate(all="ignore"):
         r = (a - b) / (a + b)
-    return np.where(np.isfinite(r), r, np.nan)  # a + b == 0 -> missing
+    return np.where(np.isfinite(r) & (a >= 0) & (b >= 0), r, np.nan)
 
 
 def features(hls_paths):

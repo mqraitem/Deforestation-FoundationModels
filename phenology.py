@@ -9,9 +9,9 @@ From the saved score maps (save_maps.py) at each run's validation-tuned cutoff (
   artifacts/analysis/phenology_pixels.csv  per run, split, biome x season and browning bin: background
                                            pixels and false alarms among them; loss pixels and hits
   artifacts/analysis/phenology_tiles.csv   per run and tile: background browning (median, share > 0.1),
-                                           false alarms / background pixels, hits / loss pixels
+                                           false alarms / clear background pixels, hits / clear loss pixels
 Prints, per stratum, the false-alarm rate by browning bin and the tile-level Spearman correlation of
-browning with false-alarm rate and with recall (mean over seeds).
+browning with false-alarm rate and with recall (computed per seed, then averaged).
 
   python -m sweep.cluster --cpu --cpus 8 --time 2:00:00 phenology.py
 """
@@ -103,7 +103,7 @@ def main():
                     for k, (c, extra) in enumerate(((1, None), (1, pred), (2, None), (2, pred))):
                         m = ok & (cat == c) if extra is None else ok & (cat == c) & extra
                         a[k] += np.bincount(b[m], minlength=nb)
-                    bg, loss = cat == 1, cat == 2
+                    bg, loss = ok & (cat == 1), ok & (cat == 2)  # clear pixels, as the browning measure
                     tile_rows.append({"split": split, "model": row.display_name, "run": run_dir, "sample_id": tile,
                                       "bg_px": int(bg.sum()), "false_alarms": int((pred & bg).sum()),
                                       "loss_px": int(loss.sum()), "hits": int((pred & loss).sum())})
@@ -138,24 +138,22 @@ def main():
                                 "loss": share.loss_px / max(share.loss_px.sum(), 1)}).T.round(3).to_string())
             print("false alarms per 1000 background pixels:")
             print(m.fa_per_1000.unstack()[BIN_NAMES].round(1).to_string())
-        t = tl[tl.split == split]
-        t = t.groupby(["model", "sample_id"], sort=False).agg(
-            fa=("false_alarms", "sum"), bg=("bg_px", "sum"), hits=("hits", "sum"), loss=("loss_px", "sum"),
-            browning=("browning_median", "first"), stratum=("biome", "first"), clear=("bg_clear_px", "first")).reset_index()
-        t = t[t.clear >= 1000]
-        t["fa_rate"], t["recall"] = t.fa / t.bg.clip(lower=1), t.hits / t.loss.clip(lower=1)
+        t = tl[(tl.split == split) & (tl.bg_clear_px >= 1000)].copy()
+        t["fa_rate"], t["recall"] = t.false_alarms / t.bg_px.clip(lower=1), t.hits / t.loss_px.clip(lower=1)
         rows = []
-        for (model, biome), g in list(t.groupby(["model", "stratum"], sort=False)) + \
-                [((m, "all"), g) for m, g in t.groupby("model", sort=False)]:
+        groups = list(t.groupby(["model", "biome", "run"], sort=False)) + \
+            [((m, "all", r), g) for (m, r), g in t.groupby(["model", "run"], sort=False)]
+        for (model, biome, run), g in groups:  # per run (seed), then the mean over seeds
             if len(g) < 20:
                 continue
-            gl = g[g.loss >= 50]
-            rows.append({"model": model, "biome": biome, "tiles": len(g),
-                         "rho(browning, false-alarm rate)": spearmanr(g.browning, g.fa_rate).statistic,
-                         "rho(browning, recall)": spearmanr(gl.browning, gl.recall).statistic if len(gl) >= 20 else np.nan})
-        print(f"\n== {split}: tile-level Spearman correlation with background browning (tiles with >= 1000 clear "
-              f"background px; recall on tiles with >= 50 loss px)")
-        print(pd.DataFrame(rows).pivot(index="model", columns="biome").round(2).to_string())
+            gl = g[g.loss_px >= 50]
+            rows.append({"model": model, "biome": biome, "run": run, "tiles": len(g),
+                         "rho(browning, false-alarm rate)": spearmanr(g.browning_median, g.fa_rate).statistic,
+                         "rho(browning, recall)": spearmanr(gl.browning_median, gl.recall).statistic if len(gl) >= 20 else np.nan})
+        rows = pd.DataFrame(rows).groupby(["model", "biome"], sort=False).mean(numeric_only=True).reset_index()
+        print(f"\n== {split}: tile-level Spearman correlation with background browning, per seed then "
+              f"averaged (tiles with >= 1000 clear background px; recall on tiles with >= 50 clear loss px)")
+        print(rows.pivot(index="model", columns="biome").round(2).to_string())
     print(f"\nwrote {os.path.relpath(out, paths.REPO_ROOT)}/phenology_{{pixels,tiles}}.csv")
 
 

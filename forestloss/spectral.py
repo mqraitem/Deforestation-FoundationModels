@@ -7,8 +7,9 @@ NBR = (NIR - SWIR2) / (NIR + SWIR2), NDVI = (NIR - Red) / (NIR + Red), from the 
   dnbr / dndvi              drop from before to after
   dnbr_multi / dndvi_multi  largest drop from before to any clear later date (during, during, after)
 
-Only clear pixels count: Fmask bits 0-4 (cirrus, cloud, adjacent, shadow, snow) or nodata on the before
-date, or on every later date used, leave the pixel without a score, i.e. predicted no loss.
+Only clear pixels count: Fmask bits 0-4 (cirrus, cloud, adjacent, shadow, snow), nodata or a negative
+reflectance in either band on the before date, or on every later date used, leave the pixel without a
+score, i.e. predicted no loss.
 """
 import numpy as np
 import rasterio
@@ -36,8 +37,8 @@ def read_hls(path):
 def _index(img, band):
     nir, other = img[NIR].astype(np.float64), img[band].astype(np.float64)
     total = nir + other
-    bad = fmask_to_contaminated(img[FMASK]).astype(bool) | (img[NIR] == NODATA_VALUE) | \
-        (img[band] == NODATA_VALUE) | (total <= 0)
+    # Negative reflectance (atmospheric over-correction, also nodata) gives indices outside [-1, 1]: unscored.
+    bad = fmask_to_contaminated(img[FMASK]).astype(bool) | (img[NIR] < 0) | (img[band] < 0) | (total <= 0)
     return np.where(bad, np.nan, (nir - other) / np.where(total > 0, total, 1))
 
 

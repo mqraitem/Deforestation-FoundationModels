@@ -3,24 +3,30 @@ baseline in selection.csv and every seed of its selected setting.
 
 Per run and split (validation / testing), from each pixel's loss score (trained models: logit of loss
 minus logit of no loss, so threshold 0 = argmax; baselines: their score and validation threshold):
-  <run dir>/events_<split>.csv   one row per event / predicted component at the run's threshold, with
-                                 each event's max and median score (for other thresholds, pr_curves.py)
+  <run dir>/events_<split>.csv   one row per event / predicted component at the run's default threshold,
+                                 with each event's max and median score (for other thresholds, pr_curves.py)
   <run dir>/scores_<split>.npz   per tile, histogram of the scores of no-loss and loss pixels
-Then
-artifacts/tables/<split>/datapct-<p>/events_by_size.csv, per model, split and size bin (means over seeds):
+and the table at those default thresholds, events_by_size_default.csv (argmax for trained models).
+
+The reported table is at each run's validation-tuned cutoff (the standard operating point), computed on
+CPU with --tuned from the saved score maps (save_maps.py) and cutoff.json (pr_curves.py):
+  <run dir>/events_<split>_tuned.csv
+  artifacts/tables/<split>/datapct-<p>/events_by_size.csv, per model, split and size bin (means over seeds):
   events, event_recall (event touched by the prediction), event_recall50 (>= 50% of its pixels
   predicted), pixel_recall (share of the bin's event pixels predicted);
   pred_components, precision (share of predicted components of that size touching an event).
 Use validation for design decisions; test is computed for the final report.
 
   python event_metrics.py                       (trained models need a GPU; baselines run on CPU)
-  python event_metrics.py --summary_only        (tables from existing per-run files)
+  python event_metrics.py --tuned               (CPU, after save_maps.py and pr_curves.py)
+  python event_metrics.py --summary_only        (default-threshold table from existing per-run files)
   python event_metrics.py --run_dirs 'artifacts/runs/<split>/datapct-1/prithvi_300m_focal/*' --splits validation
                                                 (any runs, e.g. screens; per-run files only, for pr_curves.py --run_dirs)
   python -m sweep.cluster --time 4:00:00 event_metrics.py
 """
 import argparse
 import glob
+import json
 import multiprocessing
 import os
 from concurrent.futures import ProcessPoolExecutor
@@ -98,6 +104,19 @@ def save(run_dir, split, tiles, edges):
                         totals=np.stack([tot for _, _, (_, tot) in tiles]), edges=edges)
 
 
+def tuned_events(run_dir, split, labels):
+    """events_<split>_tuned.csv of one run: events and predicted components at its tuned cutoff."""
+    t = json.load(open(os.path.join(run_dir, "cutoff.json")))["threshold"]
+    z = np.load(os.path.join(run_dir, f"score_maps_{split}.npz"))
+    rows = []
+    for tile, score in zip(z["tiles"], z["scores"]):
+        sc = np.nan_to_num(score.astype(np.float64), nan=-np.inf)
+        rows += [(tile, *r) for r in events.tile_events(sc >= t, labels[tile], sc)]
+    path = os.path.join(run_dir, f"events_{split}_tuned.csv")
+    pd.DataFrame(rows, columns=COLUMNS).to_csv(path, index=False)
+    return path
+
+
 def summarize(df):
     """One row per size bin: event and predicted-component statistics of one run and split."""
     ev, pr = df[df.kind == "event"], df[df.kind == "pred"]
@@ -121,6 +140,7 @@ def main():
     p.add_argument("--data_percentage", type=float, default=1.0)
     p.add_argument("--models", nargs="+", default=None, choices=ORDER)
     p.add_argument("--summary_only", action="store_true")
+    p.add_argument("--tuned", action="store_true", help="Table at the validation-tuned cutoffs (CPU; score maps).")
     p.add_argument("--force", action="store_true", help="Recompute existing per-run files.")
     p.add_argument("--device", default="cuda")
     p.add_argument("--workers", type=int, default=int(os.environ.get("NSLOTS", os.cpu_count() or 1)))
@@ -142,10 +162,23 @@ def main():
     out_dir = paths.tables_dir(args.split, args.data_percentage)
     sel = pd.read_csv(os.path.join(out_dir, "selection.csv"))
     table = []  # --models limits what is computed; the table covers every model with files
+    labels = {split: {s["sample_id"]: load_label(s["label_path"], P.MIN_CC_SIZE)
+                      for s in get_samples(split, args.split, 1.0)} for split in args.splits} if args.tuned else {}
     for row in sel.itertuples():
         for run_dir in row.run_dirs.split():
             run_dir = os.path.join(paths.REPO_ROOT, run_dir)
             for split in args.splits:
+                if args.tuned:
+                    path = os.path.join(run_dir, f"events_{split}_tuned.csv")
+                    ready = all(os.path.exists(os.path.join(run_dir, f)) for f in (f"score_maps_{split}.npz", "cutoff.json"))
+                    if not ready:
+                        print(f"skipping {run_dir} ({split}): score maps or cutoff.json missing")
+                    elif row.model in (args.models or ORDER) and (args.force or not os.path.exists(path)):
+                        tuned_events(run_dir, split, labels[split])
+                    if os.path.exists(path):
+                        for r in summarize(pd.read_csv(path)):
+                            table.append({"model": row.display_name, "split": split, "run_dir": run_dir, **r})
+                    continue
                 path = os.path.join(run_dir, f"events_{split}.csv")
                 done = os.path.exists(os.path.join(run_dir, f"scores_{split}.npz"))
                 if not args.summary_only and (args.force or not done) and row.model in (args.models or ORDER):
@@ -157,17 +190,21 @@ def main():
 
     t = pd.DataFrame(table)
     t = t.groupby(["split", "model", "size"], sort=False).mean(numeric_only=True).reset_index()
-    t.to_csv(os.path.join(out_dir, "events_by_size.csv"), index=False)
+    name = "events_by_size.csv" if args.tuned else "events_by_size_default.csv"
+    t.to_csv(os.path.join(out_dir, name), index=False)
     pd.set_option("display.width", 200)
-    for split in SPLITS:
+    for split in args.splits:
         s = t[t.split == split]
+        if s.empty:
+            continue
         print(f"\n== {split}: event recall (>= 50% of the event's pixels predicted), by event size")
         print(s.pivot(index="model", columns="size", values="event_recall50")[list(events.BIN_NAMES)]
               .reindex(s.model.unique()).round(3).to_string())
         print(f"\n== {split}: precision of predicted components, by predicted size")
         print(s.pivot(index="model", columns="size", values="precision")
               [[f"<{events.SIZE_BINS[0]} (pred only)", *events.BIN_NAMES]].reindex(s.model.unique()).round(3).to_string())
-    print(f"\nwrote {os.path.relpath(os.path.join(out_dir, 'events_by_size.csv'), paths.REPO_ROOT)}")
+    print(f"\nwrote {os.path.relpath(os.path.join(out_dir, name), paths.REPO_ROOT)} "
+          f"({'validation-tuned' if args.tuned else 'default'} cutoffs)")
 
 
 if __name__ == "__main__":

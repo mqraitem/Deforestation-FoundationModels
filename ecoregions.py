@@ -4,6 +4,7 @@ for naming the k-means regions and stratifying results by biome (CPU, geopandas)
 Download once (public, ~150 MB):
   mkdir -p data/external/ecoregions && cd data/external/ecoregions
   curl -LO https://storage.googleapis.com/teow2016/Ecoregions2017.zip && unzip Ecoregions2017.zip
+Tiles whose centre falls in no polygon (rivers, estuaries) take the nearest ecoregion.
 Writes artifacts/analysis/tile_ecoregions.csv (sample_id, split, region, eco_name, biome_name) and
 prints, per region, its biomes and main ecoregions by share of tiles and of loss pixels.
 
@@ -31,6 +32,17 @@ def main():
     bbox = (tiles.lon.min() - 1, tiles.lat.min() - 1, tiles.lon.max() + 1, tiles.lat.max() + 1)
     eco = gpd.read_file(args.shapefile, bbox=bbox, columns=["ECO_NAME", "BIOME_NAME", "REALM"]).to_crs("EPSG:4326")
     joined = gpd.sjoin(pts, eco, how="left", predicate="within").drop_duplicates("sample_id")
+    # Tile centres on rivers / estuaries fall in no polygon: take the nearest one (South America Albers, metres).
+    miss = joined.index_right.isna()
+    if miss.any():
+        albers = "ESRI:102033"
+        near = gpd.sjoin_nearest(pts[miss.to_numpy()].to_crs(albers), eco.to_crs(albers), how="left",
+                                 distance_col="eco_distance_m").drop_duplicates("sample_id")
+        print(f"{int(miss.sum())} tiles outside every ecoregion polygon: nearest one, at most "
+              f"{near.eco_distance_m.max() / 1000:.1f} km away")
+        joined = joined.set_index("sample_id")
+        joined.update(near.set_index("sample_id")[["ECO_NAME", "BIOME_NAME"]])
+        joined = joined.reset_index()
     out = joined[["sample_id", "split", "region", "cluster", "lat", "lon", "pos_px", "ECO_NAME", "BIOME_NAME"]].rename(
         columns={"ECO_NAME": "eco_name", "BIOME_NAME": "biome_name"})
     path = os.path.join(paths.ARTIFACTS_DIR, "analysis", "tile_ecoregions.csv")

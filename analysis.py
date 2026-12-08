@@ -5,7 +5,7 @@ Per model (mean over seeds) and split, written to artifacts/tables/<split>/datap
   analysis_strata.csv   pooled Dice at the tuned cutoff and AP within strata of tiles:
                           biome (RESOLVE 2017, ecoregions.py), region, cloud (mean Fmask
                           contamination over the 4 dates: <10 / 10-30 / 30-50 / >50%), season of the
-                          after date (tile_attributes.py)
+                          after date (tile_attributes.py), and whether the 4 dates cross New Year
   analysis_errors.csv   recall of high-confidence (alert_conf 4) vs lower-confidence (2-3) loss pixels;
                           false positives within 2 px of a loss pixel (boundary) vs farther (false
                           alarms); missed loss pixels in events the prediction touches (boundary /
@@ -39,6 +39,7 @@ LOGIT_EDGES = np.round(np.arange(-20.0, 20.0 + 1e-9, 0.01), 2)
 CLOUD_BINS = (0, 0.1, 0.3, 0.5, 1.01)
 CLOUD_NAMES = ("<10%", "10-30%", "30-50%", ">50%")
 HA_PER_PX = 0.09
+STRATA = ("biome", "region", "cloud", "season", "year_crossing")
 _EIGHT = np.ones((3, 3), bool)
 
 
@@ -92,6 +93,9 @@ def main():
     eco = pd.read_csv(os.path.join(paths.ARTIFACTS_DIR, "analysis", "tile_ecoregions.csv")).set_index("sample_id")
     attrs["biome"] = eco.biome_name.reindex(attrs.index).str.replace("Tropical & Subtropical ", "").fillna("unknown")
     attrs["cloud"] = pd.cut(attrs.cloud_mean, CLOUD_BINS, labels=CLOUD_NAMES, right=False).astype(str)
+    # Dates that cross New Year (day of year decreases): TSViT's day-of-year encoding cannot order them.
+    doy = attrs[["doy_before", "doy_during1", "doy_during2", "doy_after"]].to_numpy()
+    attrs["year_crossing"] = np.where((doy[:, 1:] < doy[:, :-1]).any(1), "crosses New Year", "within one year")
     strata, errors, area = [], [], []
     for split in SPLITS:
         lab = labels(get_samples(split, args.split, 1.0))
@@ -113,7 +117,7 @@ def main():
                 tiles = list(per_tile)
                 a = attrs.loc[tiles]
                 base = {"model": row.display_name, "split": split, "run": run_dir}
-                for col in ("biome", "region", "cloud", "season"):
+                for col in STRATA:
                     for value, idx in a.groupby(col).groups.items():
                         hist = sum(per_tile[k][0] for k in idx)
                         tot = sum(per_tile[k][1] for k in idx)
@@ -132,7 +136,7 @@ def main():
                 for cut, col in (("tuned", "pred_px"), ("default", "pred_px_default")):
                     x, y = c.ref_px.to_numpy() * HA_PER_PX, c[col].to_numpy() * HA_PER_PX
                     slope = float((x * y).sum() / max((x * x).sum(), 1e-9))  # through the origin
-                    r2 = 1 - ((y - x) ** 2).sum() / max(((y - y.mean()) ** 2).sum(), 1e-9)
+                    r2 = 1 - ((y - x) ** 2).sum() / max(((x - x.mean()) ** 2).sum(), 1e-9)  # vs the reference spread
                     area.append({**base, "cutoff": cut, "ref_ha": x.sum(), "pred_ha": y.sum(),
                                  "area_ratio": y.sum() / max(x.sum(), 1e-9), "slope": slope,
                                  "r2_vs_identity": r2, "mae_ha_per_tile": float(np.abs(y - x).mean())})
@@ -145,7 +149,7 @@ def main():
     for name, df in (("strata", st), ("errors", er), ("area", ar)):
         df.to_csv(os.path.join(out_dir, f"analysis_{name}.csv"), index=False)
     for split in SPLITS:
-        for col in ("biome", "region", "cloud", "season"):
+        for col in STRATA:
             x = st[(st.split == split) & (st.stratum == col)]
             print(f"\n== {split}: Dice at the tuned cutoff by {col} (loss px in brackets per value)")
             piv = x.pivot(index="model", columns="value", values="dice").reindex(x.model.unique())

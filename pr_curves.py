@@ -13,7 +13,8 @@ and, per model / baseline and split (means over seeds):
   pr_regions.csv   AP per k-means region
   pr_matched.csv   at a common pixel precision (TARGETS): the threshold with the highest pixel recall
                    among those reaching it, its pixel recall, and the share of events of each size
-                   touched (max score >= t) and >= 50% predicted (median score >= t)
+                   touched (max score >= t) and >= 50% predicted (median score >= t); `reached` = share of
+                   seeds that reach the target precision at all (others are left out of the means)
 
   python pr_curves.py
   python pr_curves.py --run_dirs 'artifacts/runs/<split>/datapct-1/prithvi_300m_focal/*'   (screens:
@@ -126,13 +127,16 @@ def main():
                     regional.append({**base, "region": int(r), "AP": average_precision(pr, rc)})
                 ev = pd.read_csv(os.path.join(run_dir, f"events_{split}.csv")).query("kind == 'event'")
                 bins = events.size_bin(ev["size"].to_numpy())
+                n_pred = hist.sum(0).sum(0)[::-1].cumsum()[::-1]  # pixels called loss at each threshold
                 for target in TARGETS:
-                    ok = np.flatnonzero(prec >= target)
-                    if not len(ok):
+                    # only thresholds that call something loss (empty ranges have precision 1 by convention)
+                    ok = np.flatnonzero((prec >= target) & (n_pred > 0))
+                    if not len(ok):  # target precision never reached by this run
+                        matched.append({**base, "target_precision": target, "reached": 0.0})
                         continue
                     k = ok[np.argmax(rec[ok])]
-                    m = {**base, "target_precision": target, "threshold": edges[k], "pixel_precision": prec[k],
-                         "pixel_recall": rec[k]}
+                    m = {**base, "target_precision": target, "reached": 1.0, "threshold": edges[k],
+                         "pixel_precision": prec[k], "pixel_recall": rec[k]}
                     for b, name in enumerate(events.BIN_NAMES):
                         e = ev[bins == b]
                         m[f"half_{name}"] = (e.median_score >= edges[k]).mean()
@@ -155,7 +159,7 @@ def main():
         print(rs.pivot(index="model", columns="region", values="AP").reindex(rs.model.unique()).round(3).to_string())
         for target in TARGETS:
             ms = m[(m.split == split) & (m.target_precision == target)]
-            cols = ["model", "pixel_precision", "pixel_recall"] + [f"half_{b}" for b in events.BIN_NAMES]
+            cols = ["model", "reached", "pixel_precision", "pixel_recall"] + [f"half_{b}" for b in events.BIN_NAMES]
             print(f"\n== {split}: at pixel precision >= {target}: pixel recall and events >= 50% found, by size")
             print(ms[cols].round(3).to_string(index=False))
     print(f"\nwrote {os.path.relpath(out_dir, paths.REPO_ROOT)}/pr_{{summary,regions,matched}}.csv, "
