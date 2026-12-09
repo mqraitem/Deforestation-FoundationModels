@@ -58,7 +58,7 @@ AP provides a **threshold-free** summary of how well each model ranks true clear
 - **Pretraining drives the gain:** Trained from scratch, Prithvi (`0.475–0.476`) performs on par with a 2D U-Net (`0.473`) regardless of model size. Earth-observation pretraining adds `+0.055` (300M) and `+0.046` (100M) pooled Dice—and roughly `+0.10` region-averaged Dice—delivering consistent gains across both pooled accuracy and regional balance.
 - **The smaller model is nearly as strong:** **Prithvi-100M (`0.521` / `0.542`) comes close to 300M (`0.531` / `0.546`)** while remaining well ahead of every non-pretrained baseline.
 - **Strong margin over the best CNN:** `Prithvi-300M` outperforms the strongest spatio-temporal CNN (`U-TAE`) by `+0.029` pooled Dice, `+0.042` region-averaged Dice, and `+0.037` AP.
-- **Simple fine-tuning is enough:** Across 11 validation-only architectural and training follow-ups built on `Prithvi-300M` (LoRA, temporal change adapters, layer-wise LR decay, cloud attention, acquisition dates), plain `PN` fine-tuning matched or outperformed every variant within seed noise (`±0.003`; see [`prithvi_iter_2026-12-05`](../prithvi_iter_2026-12-05/summary.md)).
+- **Simple fine-tuning is enough:** Across 11 validation-only architectural and training follow-ups built on `Prithvi-300M` (LoRA, temporal change adapters, layer-wise LR decay, cloud attention, acquisition dates), standard fine-tuning matched or outperformed every variant within seed noise (`±0.003`; see [`prithvi_iter_2026-12-05`](../prithvi_iter_2026-12-05/summary.md)).
 
 ---
 
@@ -68,7 +68,7 @@ AP provides a **threshold-free** summary of how well each model ranks true clear
 
 ![Figure 3a. Test Dice by biome and dry-forest season](fig3a_biome_season.png)
 
-Pretraining improves accuracy across nearly every ecological regime: moist forest (`0.610` vs. `0.580` U-TAE and `0.550` scratch), savannas (`+0.04` over U-TAE, `+0.06` over scratch), flooded savannas (`+0.05` / `+0.10`), and wet-season dry forest (`0.437` vs. `0.388` U-TAE and `0.265` scratch). The one challenging exception for all models is **dry-season deciduous dry forest** (Chiquitano, R5), where widespread seasonal leaf-drop keeps every method in the `0.21–0.30` range (`0.213` Prithvi PN, `0.244` U-TAE, `0.298` scratch).
+Pretraining improves accuracy across nearly every ecological regime: moist forest (`0.610` vs. `0.580` U-TAE and `0.550` scratch), savannas (`+0.04` over U-TAE, `+0.06` over scratch), flooded savannas (`+0.05` / `+0.10`), and wet-season dry forest (`0.437` vs. `0.388` U-TAE and `0.265` scratch). The one challenging exception for all models is **dry-season deciduous dry forest** (Chiquitano, R5), where widespread seasonal leaf-drop keeps every method in the `0.21–0.30` range (`0.213` Prithvi-300M, `0.244` U-TAE, `0.298` scratch).
 
 ### 3.2 Seasonal Background Browning
 
@@ -155,7 +155,7 @@ Tropical forest chips are much darker than global HLS averages, so dataset-speci
 
 ### 6.2 Raw-Band Skip Connection
 
-Prithvi's segmentation head concatenates the full-resolution input bands with the decoded ViT features. To check whether this shortcut accounts for any of Prithvi's advantage, we retrained `Prithvi-300M` (`PN` and `scratch`) without the raw-band skip.
+Prithvi's segmentation head concatenates the full-resolution input bands with the decoded ViT features. To check whether this shortcut accounts for any of Prithvi's advantage, we retrained `Prithvi-300M` (pretrained and scratch) without the raw-band skip.
 
 | Model | Test Pooled Dice | Recall of `10–24 px` clearings | Recall of `500+ px` clearings |
 |---|---:|---:|---:|
@@ -168,18 +168,36 @@ Prithvi's segmentation head concatenates the full-resolution input bands with th
 - **Scratch ViT depends heavily on the skip:** Without raw bands, the randomly initialized ViT drops sharply across all clearing sizes (`0.476` → `0.403`) and trains much less stably across seeds.
 - **Takeaway:** Keeping the raw-band skip supports the scratch baseline rather than inflating pretrained Prithvi. Without it, the pretraining gain widens from `+0.055` to `+0.127` pooled Dice, meaning our headline comparison is conservative.
 
+### 6.3 Before/After Dates Only
+
+To measure how much the two intermediate `during` observations contribute, we retrained `Prithvi-300M`, its `scratch` control, and all baselines using only the `before` and `after` images (each at its full-data hyperparameters).
+
+| Model | Pooled, 4 dates | Pooled, before/after | Change | Region-Avg, 4 dates | Region-Avg, before/after | Change |
+|---|---:|---:|---:|---:|---:|---:|
+| Prithvi-300M | 0.531 ± 0.001 | **0.504 ± 0.001** | −0.027 | 0.546 ± 0.002 | **0.500 ± 0.002** | −0.046 |
+| Prithvi-300M (scratch) | 0.476 ± 0.001 | 0.426 ± 0.002 | −0.050 | 0.443 ± 0.001 | 0.398 ± 0.001 | −0.045 |
+| U-TAE | 0.502 ± 0.005 | 0.461 ± 0.008 | −0.041 | 0.504 ± 0.003 | 0.448 ± 0.006 | −0.056 |
+| 3D U-Net | 0.481 ± 0.003 | 0.453 ± 0.003 | −0.028 | 0.462 ± 0.005 | 0.440 ± 0.002 | −0.022 |
+| 2D U-Net | 0.473 ± 0.007 | 0.469 ± 0.004 | −0.004 | 0.446 ± 0.012 | 0.456 ± 0.008 | +0.009 |
+| TSViT | 0.427 ± 0.009 | 0.392 ± 0.005 | −0.035 | 0.406 ± 0.012 | 0.363 ± 0.018 | −0.043 |
+| LightGBM (per pixel) | 0.387 ± 0.002 | 0.301 ± 0.001 | −0.087 | 0.358 ± 0.002 | 0.272 ± 0.001 | −0.085 |
+
+- **Intermediate `during` frames add real value across temporal models:** Removing the two `during` dates reduces Dice by `0.03–0.09` for every temporal architecture and per-pixel `LightGBM`, as fewer overpasses leave less protection against cloud cover and single-date noise. The sole exception is `2D U-Net`, which simply stacks dates as input channels and gets little benefit from extra frames—making it the strongest non-pretrained baseline in the two-date setting (`0.469` pooled / `0.456` region-avg).
+- **Prithvi's advantage widens with fewer observations:** Even with only two dates, `Prithvi-300M` (`0.504` pooled / `0.500` region-avg) remains well ahead of the best two-date baseline (`+0.035` pooled and `+0.044` region-avg over `2D U-Net`, slightly wider than its four-date lead over `U-TAE`)—and still matches four-date `U-TAE` (`0.502`).
+- **Pretraining pays off even more under temporal sparsity:** Relative to the identical two-date `scratch` ViT, pretraining's gain widens from `+0.055` to **`+0.078`** pooled Dice (`0.504` vs. `0.426`), showing that pretrained representations compensate effectively when fewer cloud-free dates are available.
+
 ---
 
 ## 7. Takeaways
 
 - **Simple fine-tuning with pretraining normalization works best:** Matching Prithvi's pretraining band statistics and calibrating the cutoff on validation (for Dice or area) captures the full benefit of the foundation model—and makes the lighter `Prithvi-100M` a strong, practical alternative to 300M.
-- **Pretraining pays off most under real-world operational conditions:** While a strong CNN can match Prithvi on cloud-free moist forest, pretraining provides clear, consistent gains under heavy cloud cover, moderate seasonal browning, cross-biome transfer, and limited labels (matching 100%-data U-TAE with 20% of the labels and beating it at 50%).
+- **Pretraining pays off most under real-world operational conditions:** While a strong CNN can match Prithvi on cloud-free moist forest, pretraining provides clear, consistent gains under heavy cloud cover, moderate seasonal browning, fewer acquisition dates, cross-biome transfer, and limited labels (matching 100%-data U-TAE with 20% of the labels and beating it at 50%).
 - **The gain comes from pretraining itself, not architectural shortcuts:** Removing the raw-band skip leaves pretrained Prithvi unchanged while substantially hurting the scratch ViT.
 - **Key frontiers for 30 m optical monitoring:** Dry-season deciduous dry forests and sub-hectare (`10–24 px`) clearings remain the main open challenges where higher-resolution or radar (SAR) fusion is most likely to help.
 
 ---
 
-## 7. Scope Note: Why This Is Short-Window Delineation, Not Near-Real-Time Alerting
+## 8. Scope Note: Why This Is Short-Window Delineation, Not Near-Real-Time Alerting
 
 Although the reference masks are built from 30-day deforestation alerts, this benchmark measures **retrospective short-window delineation** rather than operational **near-real-time (NRT) alerting**. Three intuitive differences separate the two:
 

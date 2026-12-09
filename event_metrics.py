@@ -42,7 +42,7 @@ from forestloss import protocol as P
 from forestloss import events, paths, pixels, runs, spectral
 from forestloss.checkpoint import load_weights
 from forestloss.data import ForestLossDataset, get_samples, load_label
-from forestloss.models import MODELS, build_model, forward
+from forestloss.models import MODELS, build_model, data_kwargs, forward
 from forestloss.selection import ORDER
 
 SPLITS = ("validation", "testing")
@@ -69,6 +69,7 @@ def baseline_tiles(model, run_dir, split, args):
     if model in spectral.METHODS:
         fn, kw, edges = partial(_spectral_tile, name=model, threshold=record["threshold"]), {}, spectral.EDGES
     else:
+        samples = pixels.method_samples(model, samples)
         with open(os.path.join(run_dir, "model.txt")) as f:
             kw = dict(initializer=pixels.init_predictor, initargs=(f.read(),))
         fn, edges = partial(_lightgbm_tile, threshold=record["threshold"]), pixels.EDGES
@@ -84,7 +85,7 @@ def model_tiles(model_name, run_dir, split, args, cache):
                                                 record["epochs"], record["seed"]), "checkpoint_last.pth")
         cache.update(run_dir=run_dir, model=load_weights(build_model(model_name, pretrained=False), ckpt).to(args.device).eval())
     loader = DataLoader(ForestLossDataset(split, args.split, args.data_percentage, P.MIN_CC_SIZE,
-                                          norm=MODELS[model_name].get("norm", "dataset")),
+                                          **data_kwargs(model_name)),
                         batch_size=P.BATCH_SIZE, num_workers=4)
     out = []
     for batch in tqdm(loader, desc=f"{model_name} seed {record['seed']} {split}"):

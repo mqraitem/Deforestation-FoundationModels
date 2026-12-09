@@ -174,9 +174,10 @@ def check_models_build_and_run():
     for name in MODELS:
         torch.manual_seed(0)
         model = build_model(name, pretrained=False).eval()
-        batch = {"doys": torch.tensor([[100, 120, 130, 150]])}
+        dates = MODELS[name].get("dates", range(NUM_FRAMES))
+        batch = {"doys": torch.tensor([[[100, 120, 130, 150][i] for i in dates]])}
         with torch.no_grad():
-            out = forward(model, torch.randn(1, 6, NUM_FRAMES, 224, 224), batch)
+            out = forward(model, torch.randn(1, 6, len(dates), 224, 224), batch)
         assert out.shape == (1, 2, 224, 224), (name, out.shape)
 
 

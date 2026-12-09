@@ -18,7 +18,7 @@ from forestloss import paths, runs
 from forestloss.checkpoint import load_weights
 from forestloss.data import ForestLossDataset
 from forestloss.metrics import evaluate
-from forestloss.models import MODELS, build_model
+from forestloss.models import MODELS, build_model, data_kwargs
 
 torch.set_num_threads(1)
 
@@ -51,7 +51,7 @@ def main():
                 if model is None:
                     model = load_weights(build_model(row.model, pretrained=False), ckpt).to(args.device)
                 dataset = ForestLossDataset(split, args.split, args.data_percentage, P.MIN_CC_SIZE,
-                                            norm=MODELS[row.model].get("norm", "dataset"))
+                                            **data_kwargs(row.model))
                 metrics, per_tile = evaluate(DataLoader(dataset, batch_size=P.BATCH_SIZE, num_workers=4),
                                              model, args.device)
                 runs.write_tile_counts(out, per_tile)

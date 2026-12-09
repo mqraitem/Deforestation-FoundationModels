@@ -199,8 +199,13 @@ class ForestLossDataset(Dataset):
     year of each date, "tile": tile id}."""
 
     def __init__(self, split, split_scheme, data_percentage=1.0, min_cc_size=10, d4_aug=False, norm="dataset",
-                 crop=None):
+                 crop=None, dates=None):
         self.samples = get_samples(split, split_scheme, data_percentage)
+        # dates: indices of the dates to keep (0 before, 1-2 during, 3 after), e.g. (0, 3); None keeps all.
+        # Normalization statistics are unchanged (computed over all dates).
+        if dates is not None:
+            self.samples = [dict(s, hls_paths=[s["hls_paths"][i] for i in dates], doys=[s["doys"][i] for i in dates])
+                            for s in self.samples]
         # norm "dataset": training-split statistics (all models); "prithvi": Prithvi's pretraining ones
         self.means, self.stds = (band_stats(split_scheme, data_percentage) if norm == "dataset"
                                  else (PRITHVI_MEANS, PRITHVI_STDS))

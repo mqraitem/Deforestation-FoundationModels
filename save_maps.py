@@ -23,7 +23,7 @@ from forestloss import paths, pixels, runs, spectral
 from forestloss import protocol as P
 from forestloss.checkpoint import load_weights
 from forestloss.data import ForestLossDataset, get_samples
-from forestloss.models import MODELS, build_model, forward
+from forestloss.models import MODELS, build_model, data_kwargs, forward
 from forestloss.selection import ORDER
 
 SPLITS = ("validation", "testing")
@@ -44,7 +44,7 @@ def model_maps(model_name, run_dir, split, args):
                                             rec["seed"]), "checkpoint_last.pth")
     model = load_weights(build_model(model_name, pretrained=False), ckpt).to(args.device).eval()
     data = ForestLossDataset(split, args.split, args.data_percentage, P.MIN_CC_SIZE,
-                             norm=MODELS[model_name].get("norm", "dataset"))
+                             **data_kwargs(model_name))
     tiles, maps = [], []
     for batch in tqdm(DataLoader(data, batch_size=P.BATCH_SIZE, num_workers=4), desc=f"{model_name} s{rec['seed']} {split}"):
         logits = forward(model, batch["image"].float().to(args.device), batch).float()
@@ -61,6 +61,7 @@ def baseline_maps(model, run_dir, split, args):
     if model in spectral.METHODS:
         fn = partial(_spectral_map, name=model)
     else:
+        samples = pixels.method_samples(model, samples)
         with open(os.path.join(run_dir, "model.txt")) as f:
             kw = dict(initializer=pixels.init_predictor, initargs=(f.read(),))
         fn = _lightgbm_map

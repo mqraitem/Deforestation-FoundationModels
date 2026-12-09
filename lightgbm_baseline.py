@@ -8,7 +8,7 @@ training pixels and LightGBM's bagging. Training uses up to N_PER_CLASS no-loss 
 training tile (components < MIN_CC_SIZE px ignored); early stopping on a pixel sample of validation.
 Writes artifacts/baselines/<split>/lightgbm/{grid.csv, seed-<s>/} and the selection.csv row.
 
-  python lightgbm_baseline.py [--workers 8]
+  python lightgbm_baseline.py [--workers 8] [--method lightgbm_ba]   (lightgbm_ba: before/after dates only)
   python -m sweep.cluster --cpu --cpus 16 --time 12:00:00 lightgbm_baseline.py     (as a cluster CPU job)
 """
 import argparse
@@ -26,7 +26,6 @@ from forestloss import protocol as P
 from forestloss import baselines, paths, pixels, selection
 from forestloss.data import get_samples
 
-NAME = "lightgbm"
 N_PER_CLASS = 300
 N_PER_CLASS_EARLY_STOP = 100
 MAX_ROUNDS, EARLY_STOP = 2000, 100
@@ -56,6 +55,7 @@ def histograms(booster, samples, workers, desc):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--split", default=P.SPLIT_SCHEME)
+    p.add_argument("--method", default="lightgbm", choices=list(pixels.METHODS))
     p.add_argument("--data_percentage", type=float, default=1.0)
     p.add_argument("--workers", type=int, default=int(os.environ.get("NSLOTS", os.cpu_count() or 1)))
     p.add_argument("--num_leaves", type=int, default=None,
@@ -63,15 +63,18 @@ def main():
     args = p.parse_args()
     grid_settings = [dict(num_leaves=args.num_leaves)] if args.num_leaves else GRID
 
-    samples = {s: get_samples(s, args.split, args.data_percentage) for s in ("training", "validation", "testing")}
+    NAME = args.method
+    feature_names = pixels.feature_names(pixels.METHOD_DATES[NAME])
+    samples = {s: pixels.method_samples(NAME, get_samples(s, args.split, args.data_percentage))
+               for s in ("training", "validation", "testing")}
     early_stop = pixel_sample(samples["validation"], N_PER_CLASS_EARLY_STOP, 0, args.workers, "validation pixels")
 
     def fit(params, seed):
         X, y = pixel_sample(samples["training"], N_PER_CLASS, seed, args.workers, f"training pixels (seed {seed})")
         booster = lgb.train(dict(COMMON, **params, seed=seed, num_threads=args.workers),
-                            lgb.Dataset(X, y, feature_name=pixels.FEATURE_NAMES),
+                            lgb.Dataset(X, y, feature_name=feature_names),
                             num_boost_round=MAX_ROUNDS,
-                            valid_sets=[lgb.Dataset(*early_stop, feature_name=pixels.FEATURE_NAMES)],
+                            valid_sets=[lgb.Dataset(*early_stop, feature_name=feature_names)],
                             callbacks=[lgb.early_stopping(EARLY_STOP, verbose=False)])
         val = histograms(booster, samples["validation"], args.workers, "validation")
         k, dice = baselines.best_threshold(val)
@@ -99,7 +102,7 @@ def main():
         os.makedirs(out_dir, exist_ok=True)
         booster.save_model(os.path.join(out_dir, "model.txt"))
         gain = booster.feature_importance("gain")
-        top = {pixels.FEATURE_NAMES[i]: float(gain[i] / gain.sum()) for i in np.argsort(-gain)[:10]}
+        top = {feature_names[i]: float(gain[i] / gain.sum()) for i in np.argsort(-gain)[:10]}
         record = {"model": NAME, "display_name": pixels.METHODS[NAME], "split_scheme": args.split,
                   "data_percentage": args.data_percentage, "seed": seed, "params": dict(COMMON, **grid_settings[best]),
                   "trees": booster.best_iteration, "training_pixels": n, "top_features_gain_share": top}

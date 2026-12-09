@@ -31,7 +31,7 @@ from forestloss import runs
 from forestloss.checkpoint import load_state, release_branches, save_state, save_weights, snapshot_path
 from forestloss.data import ForestLossDataset
 from forestloss.metrics import evaluate, segmentation_loss
-from forestloss.models import MODELS, build_model, forward
+from forestloss.models import MODELS, build_model, data_kwargs, forward
 from forestloss.optim import clip_gradients, make_optimizer, set_lr
 
 torch.set_num_threads(1)
@@ -102,7 +102,7 @@ def main():
         "model": args.model, "display_name": spec["display"], "split_scheme": args.split,
         "data_percentage": args.data_percentage, "lr": args.lr, "epochs": args.epochs, "seed": args.seed,
         "pretrained": spec["pretrained"], "norm": spec.get("norm", "dataset"),
-        "focal_gamma": spec.get("focal_gamma", 0.0), "crop": spec.get("crop"), "amp": amp, "init_from": args.init_from,
+        "focal_gamma": spec.get("focal_gamma", 0.0), "dates": spec.get("dates"), "crop": spec.get("crop"), "amp": amp, "init_from": args.init_from,
         "protocol": {k: getattr(P, k) for k in dir(P) if k.isupper()},
         "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "job_id": os.environ.get("JOB_ID") or os.environ.get("SLURM_JOB_ID"), "status": "running",
@@ -110,7 +110,7 @@ def main():
     runs.write_json(os.path.join(record_dir, "run.json"), record)
 
     data_kw = dict(split_scheme=args.split, data_percentage=args.data_percentage, min_cc_size=P.MIN_CC_SIZE,
-                   norm=spec.get("norm", "dataset"))
+                   **data_kwargs(args.model))
     train_loader = _loader(ForestLossDataset("training", d4_aug=P.D4_AUG, crop=spec.get("crop"), **data_kw), True,
                            args.num_workers)
     val_loader = _loader(ForestLossDataset("validation", **data_kw), False, args.eval_num_workers)

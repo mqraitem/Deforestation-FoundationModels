@@ -9,12 +9,25 @@ import numpy as np
 from forestloss.data import NODATA_VALUE, fmask_to_contaminated, load_label
 from forestloss.spectral import read_hls
 
-METHODS = {"lightgbm": "LightGBM (per pixel)"}
+METHODS = {"lightgbm": "LightGBM (per pixel)", "lightgbm_ba": "LightGBM (per pixel, before/after only)"}
 BLUE, GREEN, RED, NIR, SWIR1, SWIR2, FMASK = range(7)
 DATES = ("before", "during1", "during2", "after")
+METHOD_DATES = {"lightgbm": (0, 1, 2, 3), "lightgbm_ba": (0, 3)}  # date ablation: before and after only (27 features)
 PER_DATE = ("blue", "green", "red", "nir", "swir1", "swir2", "ndvi", "nbr", "ndmi")
-FEATURE_NAMES = [f"{d}_{f}" for d in DATES for f in PER_DATE] + \
-                [f"{d}-before_{f}" for d in DATES[1:] for f in PER_DATE]
+
+
+def feature_names(dates=(0, 1, 2, 3)):
+    names = [DATES[i] for i in dates]
+    return [f"{d}_{f}" for d in names for f in PER_DATE] + [f"{d}-before_{f}" for d in names[1:] for f in PER_DATE]
+
+
+FEATURE_NAMES = feature_names()
+
+
+def method_samples(method, samples):
+    """samples with hls_paths reduced to the dates `method` uses."""
+    dates = METHOD_DATES[method]
+    return [dict(s, hls_paths=[s["hls_paths"][i] for i in dates]) for s in samples]
 EDGES = np.round(np.arange(0.0, 1.0 + 1e-9, 0.001), 3)  # candidate probability thresholds
 
 

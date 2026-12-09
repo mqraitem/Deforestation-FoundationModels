@@ -49,6 +49,9 @@ RESOURCES = {
     "unet2d": ("48G", "36:00:00", None),
     "tsvit": (None, "24:00:00", None),
 }
+# Date ablation (*_ba: before/after only): half the frames, same requests as the 4-date model.
+RESOURCES.update({f"{m}_ba": RESOURCES[m] for m in ("prithvi_300m_prinorm", "prithvi_300m_scratch", "utae", "unet3d",
+                                                     "unet2d", "tsvit")})
 BRANCH_TIME = "24:00:00"
 EXTRA_TRAIN_ARGS = []  # passed to every train.py call (e.g. --val_every)
 

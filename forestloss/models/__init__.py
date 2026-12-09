@@ -6,7 +6,8 @@ model uses BatchNorm (BatchNorm models train in fp32, see forestloss/protocol.py
 Optional, for Prithvi screens (docs/next_steps_2026-12-03.md, track A): norm ("dataset", the default,
 or "prithvi": Prithvi's pretraining band statistics), focal_gamma (0, the default: plain CE) and crop
 (train on random crop x crop windows; with build=_prithvi_2x, Prithvi sees each window enlarged 2x).
-Every model sees all 4 dates (before / during / during / after).
+Every model sees all 4 dates (before / during / during / after), except the date ablation: dates=(0, 3) keeps
+only before and after (data.ForestLossDataset(dates=...); the model is built for len(dates) frames).
 """
 import copy
 import os
@@ -108,6 +109,19 @@ MODELS = {
                                        raw_bands=False),
     "prithvi_300m_scratch_noraw": dict(display="Prithvi-300M (scratch, no raw bands)", prithvi="300m",
                                        pretrained=False, batchnorm=False, build=_prithvi, raw_bands=False),
+    # Ablation: before and after dates only (no during dates)
+    "prithvi_300m_prinorm_ba": dict(display="Prithvi-300M (before/after only)", prithvi="300m", pretrained=True,
+                                    batchnorm=False, build=_prithvi, norm="prithvi", dates=(0, 3)),
+    "prithvi_300m_scratch_ba": dict(display="Prithvi-300M (scratch, before/after only)", prithvi="300m",
+                                    pretrained=False, batchnorm=False, build=_prithvi, dates=(0, 3)),
+    "utae_ba": dict(display="U-TAE (before/after only)", prithvi=None, pretrained=False, batchnorm=True,
+                    build=_utae, dates=(0, 3)),
+    "unet3d_ba": dict(display="3D U-Net (before/after only)", prithvi=None, pretrained=False, batchnorm=True,
+                      build=_unet3d, dates=(0, 3)),
+    "unet2d_ba": dict(display="2D U-Net (before/after only)", prithvi=None, pretrained=False, batchnorm=True,
+                      build=_unet2d, dates=(0, 3)),
+    "tsvit_ba": dict(display="TSViT (before/after only)", prithvi=None, pretrained=False, batchnorm=False,
+                     build=_tsvit, dates=(0, 3)),
     # Spatio-temporal Transformer trained from scratch
     "tsvit": dict(display="TSViT", prithvi=None, pretrained=False, batchnorm=False, build=_tsvit),
     # Spatio-temporal CNNs
@@ -124,7 +138,13 @@ def forward(model, inputs, batch):
     return model(inputs)
 
 
+def data_kwargs(name):
+    """ForestLossDataset keyword arguments that depend on the model: input normalization and dates."""
+    spec = MODELS[name]
+    return dict(norm=spec.get("norm", "dataset"), dates=spec.get("dates"))
+
+
 def build_model(name, pretrained=True):
     """Build model `name`. pretrained=False skips loading Prithvi weights (e.g. before loading a checkpoint)."""
     spec = MODELS[name]
-    return spec["build"](spec, NUM_FRAMES, pretrained)
+    return spec["build"](spec, len(spec["dates"]) if "dates" in spec else NUM_FRAMES, pretrained)
